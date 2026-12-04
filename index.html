@@ -871,9 +871,24 @@ pre {
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.0/dist/tesseract.min.js"></script>
 
   <script>
-    document.getElementById('captureScreenBtn').addEventListener('click', async () => {
+    const captureBtn = document.getElementById('captureScreenBtn');
+let isCapturing = false;
+
+function stopStream(stream) {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+}
+
+captureBtn.addEventListener('click', async () => {
+  if (isCapturing) return;
+  isCapturing = true;
+  captureBtn.disabled = true;
+
   let stream = null;
   let video = null;
+  let objectUrl = null;
 
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
@@ -882,21 +897,24 @@ pre {
         width: { ideal: window.screen.width * window.devicePixelRatio },
         height: { ideal: window.screen.height * window.devicePixelRatio }
       },
-      // @ts-ignore or cast if TypeScript complains on older lib.dom definitions
-    selfBrowserSurface: 'include'
+      selfBrowserSurface: 'include'
     });
 
     video = document.createElement('video');
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
+
     await video.play();
 
-    if ('requestVideoFrameCallback' in video) {
-      await new Promise(resolve => video.requestVideoFrameCallback(resolve));
-    } else {
-      await new Promise(resolve => setTimeout(resolve, 300));
-    }
+    await Promise.race([
+      'requestVideoFrameCallback' in video
+        ? new Promise(resolve => video.requestVideoFrameCallback(() => resolve()))
+        : new Promise(resolve => setTimeout(resolve, 300)),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Timed out waiting for video frame.')), 3000)
+      )
+    ]);
 
     if (!video.videoWidth || !video.videoHeight) {
       throw new Error('Captured video stream had no frame dimensions.');
@@ -915,6 +933,10 @@ pre {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
+    // Stop capturing immediately once the frame is on the canvas
+    stopStream(stream);
+    stream = null;
+
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob(
         b => (b ? resolve(b) : reject(new Error('Failed to encode canvas image.'))),
@@ -924,8 +946,10 @@ pre {
     });
 
     const file = new File([blob], `screen-capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    objectUrl = URL.createObjectURL(blob);
+
     const img = new Image();
-    img.src = URL.createObjectURL(blob);
+    img.src = objectUrl;
     await img.decode();
 
     images.push(new ImageObject(img, file));
@@ -939,13 +963,14 @@ pre {
     console.error('Screen capture error:', err);
     alert('Screen capture failed: ' + (err?.message || err));
   } finally {
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-    }
+    stopStream(stream);
     if (video) {
+      video.pause();
       video.srcObject = null;
       video.remove();
     }
+    isCapturing = false;
+    captureBtn.disabled = false;
   }
 });
 
