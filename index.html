@@ -872,56 +872,78 @@ pre {
 
   <script>
     document.getElementById('captureScreenBtn').addEventListener('click', async () => {
+  let stream = null;
+  let video = null;
+
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ 
-      video: { 
-        displaySurface: "monitor",
-        // Request higher resolution preference
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: {
+        displaySurface: 'monitor',
         width: { ideal: window.screen.width * window.devicePixelRatio },
         height: { ideal: window.screen.height * window.devicePixelRatio }
-      } 
+      }
     });
 
-    const video = document.createElement('video');
+    video = document.createElement('video');
     video.srcObject = stream;
     video.muted = true;
+    video.playsInline = true;
     await video.play();
 
-    // Wait until the browser has actually decoded the video frame data
     if ('requestVideoFrameCallback' in video) {
       await new Promise(resolve => video.requestVideoFrameCallback(resolve));
     } else {
-      // Fallback for older environments
       await new Promise(resolve => setTimeout(resolve, 300));
     }
 
-    const canvas = document.querySelector("canvas");
-    
-    // Set the actual pixel resolution of the canvas to match the video feed
+    if (!video.videoWidth || !video.videoHeight) {
+      throw new Error('Captured video stream had no frame dimensions.');
+    }
+
+    const canvas = document.querySelector('canvas');
+    if (!canvas) {
+      throw new Error('Target <canvas> element not found.');
+    }
+
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
     const ctx = canvas.getContext('2d');
-    
-    // Optional: Improve image scaling quality if drawing scaled down
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const img = new Image();        
-    img.src = canvas.toDataURL("image/jpeg", 1); 
-    images.push(new ImageObject(img, img.file || null));
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        b => (b ? resolve(b) : reject(new Error('Failed to encode canvas image.'))),
+        'image/jpeg',
+        0.92
+      );
+    });
+
+    const file = new File([blob], `screen-capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+
+    images.push(new ImageObject(img, file));
     currentImageIndex = images.length - 1;
     updateImageSelector();
     loadCurrentImage();
-
-    // Stop the screen sharing stream
-    stream.getTracks().forEach(track => track.stop());
-    video.remove();
-
   } catch (err) {
-    alert('Screen capture failed: ' + err.message);
+    if (err?.name === 'NotAllowedError') {
+      return;
+    }
+    console.error('Screen capture error:', err);
+    alert('Screen capture failed: ' + (err?.message || err));
+  } finally {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+    if (video) {
+      video.srcObject = null;
+      video.remove();
+    }
   }
 });
 
