@@ -881,7 +881,9 @@ pre {
         displaySurface: 'monitor',
         width: { ideal: window.screen.width * window.devicePixelRatio },
         height: { ideal: window.screen.height * window.devicePixelRatio }
-      }
+      },
+      // @ts-ignore or cast if TypeScript complains on older lib.dom definitions
+    selfBrowserSurface: 'include'
     });
 
     video = document.createElement('video');
