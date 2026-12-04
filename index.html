@@ -909,6 +909,10 @@ pre {
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
+    const img = new Image();        
+    img.src = canvas.toDataURL("image/jpeg", 1); 
+    images.push(new ImageObject(img, img.file || null));
+
     // Stop the screen sharing stream
     stream.getTracks().forEach(track => track.stop());
     video.remove();
