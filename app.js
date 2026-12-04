@@ -107,44 +107,6 @@ function makeSvgTextEditable(svgElement) {
     });
 }
 
-/**
- * Helper: Injects 300 DPI (11811 pixels per meter) pHYs chunk into a PNG Blob/DataURL
- */
-async function setPngDpi(pngBlob, dpi = 300) {
-    const buffer = await pngBlob.arrayBuffer();
-    const view = new DataView(buffer);
-    const pixelsPerMeter = Math.round(dpi / 0.0254); // 300 DPI = 11811 ppm
-
-    // Build 21-byte pHYs chunk (4 len + 4 type + 9 data + 4 crc)
-    const physChunk = new Uint8Array(21);
-    const physView = new DataView(physChunk.buffer);
-    physView.setUint32(0, 9); // Data length
-    physChunk.set([112, 72, 89, 115], 4); // "pHYs"
-    physView.setUint32(8, pixelsPerMeter);  // X axis
-    physView.setUint32(12, pixelsPerMeter); // Y axis
-    physChunk[16] = 1; // Unit: meters
-
-    // CRC32 calculation for "pHYs" + 9 data bytes
-    const crcTable = new Uint32Array(256).map((_, n) => {
-        let c = n;
-        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-        return c;
-    });
-    let crc = 0xffffffff;
-    for (let i = 4; i < 17; i++) {
-        crc = crcTable[(crc ^ physChunk[i]) & 0xff] ^ (crc >>> 8);
-    }
-    physView.setUint32(17, (crc ^ 0xffffffff) >>> 0);
-
-    // Insert right after PNG signature (8 bytes) + IHDR chunk (25 bytes) = offset 33
-    const result = new Uint8Array(buffer.byteLength + 21);
-    result.set(new Uint8Array(buffer, 0, 33), 0);
-    result.set(physChunk, 33);
-    result.set(new Uint8Array(buffer, 33), 54);
-
-    return new Blob([result], { type: "image/png" });
-}
-
     let fileListPdf = [];
 
 upload.addEventListener("change", async (e) => {
@@ -217,7 +179,7 @@ upload.addEventListener("change", async (e) => {
                 const rawSvgText = event.target.result;
                 const parser = new DOMParser();
                 const svgDoc = parser.parseFromString(rawSvgText, "image/svg+xml");
-
+                
                 const parserError = svgDoc.querySelector("parsererror");
                 if (parserError) {
                     return reject(new Error("Invalid SVG format"));
@@ -230,18 +192,11 @@ upload.addEventListener("change", async (e) => {
 
                 // Responsive setup
                 svgElement.classList.add("editable-svg-canvas");
-                if (
-                    !svgElement.getAttribute("viewBox") &&
-                    svgElement.getAttribute("width") &&
-                    svgElement.getAttribute("height")
-                ) {
-                    svgElement.setAttribute(
-                        "viewBox",
-                        `0 0 ${parseFloat(svgElement.getAttribute("width"))} ${parseFloat(svgElement.getAttribute("height"))}`
-                    );
+                if (!svgElement.getAttribute("viewBox") && svgElement.getAttribute("width") && svgElement.getAttribute("height")) {
+                    svgElement.setAttribute("viewBox", `0 0 ${parseFloat(svgElement.getAttribute("width"))} ${parseFloat(svgElement.getAttribute("height"))}`);
                 }
 
-                // Extract viewBox dimensions (at 96 DPI web baseline)
+                // Extract viewBox dimensions to force the image element to respect them
                 let vbWidth, vbHeight;
                 const viewBoxAttr = svgElement.getAttribute("viewBox");
                 if (viewBoxAttr) {
@@ -252,18 +207,18 @@ upload.addEventListener("change", async (e) => {
                     }
                 }
 
-                // Format code with line structures for #output
+                // Format code with line structures for #output (Untouched)
                 const codeElement = document.querySelector("#output");
                 if (codeElement) {
-                    codeElement.innerHTML = "";
-
+                    codeElement.innerHTML = ""; // Clear old output
+                    
                     const escapedText = rawSvgText
                         .replace(/&/g, "&amp;")
                         .replace(/</g, "&lt;")
                         .replace(/>/g, "&gt;");
-
+                    
                     const lines = escapedText.split("\n");
-                    lines.forEach((lineContent) => {
+                    lines.forEach(lineContent => {
                         const lineSpan = document.createElement("span");
                         lineSpan.className = "code-line";
                         lineSpan.innerHTML = lineContent === "" ? "&nbsp;" : lineContent;
@@ -275,101 +230,37 @@ upload.addEventListener("change", async (e) => {
                     makeSvgTextEditable(svgElement);
                 }
 
-                // --- Convert 96 DPI Web SVG -> True 300 DPI Raster Image ---
-                const WEB_DPI = 96;
-                const TARGET_DPI = 300;
-                const scaleFactor = TARGET_DPI / WEB_DPI; // 3.125
-
-                // Base dimensions in 96 DPI web pixels (handle physical units if present)
-                const rawWidth = svgElement.getAttribute("width") || "";
-                const rawHeight = svgElement.getAttribute("height") || "";
+                // --- Load SVG as an image object & show canvas (with viewBox enforced) ---
+                const img = new Image();
                 
-                const parseWebPx = (val, fallback) => {
-                    if (!val) return fallback;
-                    const num = parseFloat(val);
-                    if (val.endsWith("in")) return num * WEB_DPI;
-                    if (val.endsWith("cm")) return (num / 2.54) * WEB_DPI;
-                    if (val.endsWith("mm")) return (num / 25.4) * WEB_DPI;
-                    if (val.endsWith("pt")) return (num / 72) * WEB_DPI;
-                    return num; // px or unitless
-                };
-
-                const baseWidth = vbWidth || parseWebPx(rawWidth, 300);
-                const baseHeight = vbHeight || parseWebPx(rawHeight, 150);
-
-                // Exact pixel dimensions needed for 300 DPI print
-                const printWidthPx = Math.round(baseWidth * scaleFactor);
-                const printHeightPx = Math.round(baseHeight * scaleFactor);
-
-                if (!svgElement.getAttribute("viewBox")) {
-                    svgElement.setAttribute("viewBox", `0 0 ${baseWidth} ${baseHeight}`);
+                // Set explicit width/height based on viewBox so it views according to it
+                if (vbWidth && vbHeight) {
+                    img.width = vbWidth;
+                    img.height = vbHeight;
                 }
 
-                // Force SVG root to render at 300 DPI pixel resolution
-                svgElement.setAttribute("width", printWidthPx);
-                svgElement.setAttribute("height", printHeightPx);
+                const svgUrl = URL.createObjectURL(file);
 
-                const serializer = new XMLSerializer();
-                const updatedSvgString = serializer.serializeToString(svgElement);
-                const svgBlob = new Blob([updatedSvgString], {
-                    type: "image/svg+xml;charset=utf-8"
-                });
-                const svgUrl = URL.createObjectURL(svgBlob);
-
-                const tempImg = new Image();
-                tempImg.onload = () => {
+                img.onload = () => {
                     URL.revokeObjectURL(svgUrl);
+                    
+                    const canvas = document.querySelector("canvas");
+                    if (canvas) {
+                        canvas.style.display = "block";            
+                    }
 
-                    // Rasterize onto an offscreen canvas at full 300 DPI pixel dimensions
-                    const offscreenCanvas = document.createElement("canvas");
-                    offscreenCanvas.width = printWidthPx;
-                    offscreenCanvas.height = printHeightPx;
-
-                    const ctx = offscreenCanvas.getContext("2d");
-                    ctx.imageSmoothingEnabled = true;
-                    ctx.imageSmoothingQuality = "high";
-                    ctx.drawImage(tempImg, 0, 0, printWidthPx, printHeightPx);
-
-                    // Export to PNG and embed 300 DPI metadata header
-                    offscreenCanvas.toBlob(async (rawPngBlob) => {
-                        try {
-                            const dpi300Blob = await setPngDpi(rawPngBlob, TARGET_DPI);
-                            const finalPngFile = new File(
-                                [dpi300Blob],
-                                file.name.replace(/\.svg$/i, "_300dpi.png"),
-                                { type: "image/png" }
-                            );
-                            const finalPngUrl = URL.createObjectURL(dpi300Blob);
-
-                            const finalImg = new Image();
-                            finalImg.onload = () => {
-                                URL.revokeObjectURL(finalPngUrl);
-
-                                const canvas = document.querySelector("canvas");
-                                if (canvas) {
-                                    canvas.style.display = "block";
-                                }
-
-                                // Pass the true 300 DPI raster Image and File to ImageObject
-                                resolve([new ImageObject(finalImg, finalPngFile)]);
-                            };
-                            finalImg.onerror = (err) => {
-                                URL.revokeObjectURL(finalPngUrl);
-                                reject(err);
-                            };
-                            finalImg.src = finalPngUrl;
-                        } catch (metaErr) {
-                            reject(metaErr);
-                        }
-                    }, "image/png");
+                    // Resolves as an ImageObject array like other raster images, 
+                    // while keeping your code/editor features above fully active.
+                    resolve([new ImageObject(img, file)]);
                 };
 
-                tempImg.onerror = (error) => {
+                img.onerror = (error) => {
                     URL.revokeObjectURL(svgUrl);
                     reject(error);
                 };
 
-                tempImg.src = svgUrl;
+                img.src = svgUrl;
+
             } catch (err) {
                 reject(err);
             }
