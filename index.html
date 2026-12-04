@@ -4573,29 +4573,32 @@ async function searchText() {
     };
 }
     async function downloadExtensionZip() {
-    const basePath = "/pptx-web-filler";
     const zip = new JSZip();
 
-    const listResponse = await fetch(`${basePath}/files.json`);
-    if (!listResponse.ok) {
-        throw new Error("Failed to load extension file list");
+    const files = [
+        "content.js",
+        "background.js",
+        "jszip.min.js",
+        "manifest.json",
+        "popup.html",
+        "popup.js",
+        "file-script.js",
+        "file-styles.css"
+    ];
+
+    for (const file of files) {
+        const response = await fetch(
+            `/pptx-web-filler/${file}`
+        );
+
+        if (!response.ok) {
+            throw new Error(`Failed to load ${file}`);
+        }
+
+        const data = await response.arrayBuffer();
+
+        zip.file(file, data);
     }
-
-    const files = await listResponse.json();
-
-    await Promise.all(
-        files.map(async (relativePath) => {
-            const cleanPath = relativePath.replace(/^\/+/, "");
-            const response = await fetch(`${basePath}/${cleanPath}`);
-
-            if (!response.ok) {
-                throw new Error(`Failed to load ${cleanPath}`);
-            }
-
-            const data = await response.arrayBuffer();
-            zip.file(cleanPath, data);
-        })
-    );
 
     const blob = await zip.generateAsync({
         type: "blob",
@@ -4606,6 +4609,7 @@ async function searchText() {
     });
 
     const url = URL.createObjectURL(blob);
+
     const a = document.createElement("a");
     a.href = url;
     a.download = "pptx-web-filler.zip";
