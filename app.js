@@ -235,8 +235,8 @@ upload.addEventListener("change", async (e) => {
                 
                 // Set explicit width/height based on viewBox so it views according to it
                 if (vbWidth && vbHeight) {
-                    img.width = vbWidth*300;
-                    img.height = vbHeight*300;
+                    img.width = vbWidth;
+                    img.height = vbHeight;
                 }
 
                 const svgUrl = URL.createObjectURL(file);
