@@ -8189,7 +8189,7 @@ document.querySelector("#pdfpageassvg").addEventListener("click", async function
       document.querySelector('#output').contentEditable = true;
       document.querySelector('#output').style.textAlign = "right";
       document.querySelector('#output').dir = "rtl";
-      document.querySelector('#output').style.fontFamily = "Jameel Noori Nastaleeq";
+      document.querySelector('#output').style.fontFamily = "jameel-noori-nastaleeq";
     })
 
     async function ocrwarp() {
