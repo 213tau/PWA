@@ -6391,9 +6391,7 @@ function createGaussianKernel(radius) {
     }
 }
     function openWhatsAppWeb() {
-    // Assuming this runs in your extension context where you can access document or passed data
     const elementText = document.querySelector('#output')?.innerText || "";
-
     const regex = /(?:\+92|0)?3\d{2}[\s\-]?\d{7}/;
     const match = elementText.match(regex);
 
@@ -6407,24 +6405,43 @@ function createGaussianKernel(radius) {
             phoneNumber = phoneNumber.replace("+", "");
         }
         
+        // Remove any remaining non-digit characters (spaces/dashes) and ensure 92 prefix
         phoneNumber = phoneNumber.replace(/\D/g, '');
-        const message = encodeURIComponent("Tanveer Studio!"); 
-        
-        const targetUrl = `https://web.whatsapp.com/send/?phone=${phoneNumber}&text=${message}&type=phone_number&app_absent=0`;
+        if (phoneNumber.startsWith("3")) {
+            phoneNumber = "92" + phoneNumber;
+        }
+
+        const rawMessage = "Aoa!";
+        const encodedMessage = encodeURIComponent(rawMessage);
+        const fallbackUrl = `https://web.whatsapp.com/send/?phone=${phoneNumber}&text=${encodedMessage}&type=phone_number&app_absent=0`;
 
         // Search for an already open web.whatsapp.com tab
         chrome.tabs.query({ url: "https://web.whatsapp.com/*" }, (tabs) => {
             if (tabs && tabs.length > 0) {
                 const existingTab = tabs[0];
-                
-                // Update the existing tab to the target URL and bring it to focus
-                chrome.tabs.update(existingTab.id, { url: targetUrl, active: true }, () => {
-                    // Focus the window containing the tab as well
-                    chrome.windows.update(existingTab.windowId, { focused: true });
+
+                // Bring the tab and its window into focus
+                chrome.tabs.update(existingTab.id, { active: true });
+                chrome.windows.update(existingTab.windowId, { focused: true });
+
+                // Inject a script into WhatsApp Web's body to create, click, and remove the link
+                chrome.scripting.executeScript({
+                    target: { tabId: existingTab.id },
+                    func: (phone, text) => {
+                        const link = document.createElement('a');
+                        // WhatsApp Web's internal router intercepts api.whatsapp.com links without a page reload
+                        link.href = `https://api.whatsapp.com/send?phone=${phone}&text=${text}`;
+                        link.style.display = 'none';
+                        
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                    },
+                    args: [phoneNumber, encodedMessage]
                 });
             } else {
-                // If no WhatsApp tab is open, create a new one
-                chrome.tabs.create({ url: targetUrl });
+                // If no WhatsApp tab is open, open a new one normally
+                chrome.tabs.create({ url: fallbackUrl });
             }
         });
 
