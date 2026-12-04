@@ -912,6 +912,9 @@ pre {
     const img = new Image();        
     img.src = canvas.toDataURL("image/jpeg", 1); 
     images.push(new ImageObject(img, img.file || null));
+    currentImageIndex = images.length - 1;
+    updateImageSelector();
+    loadCurrentImage();
 
     // Stop the screen sharing stream
     stream.getTracks().forEach(track => track.stop());
