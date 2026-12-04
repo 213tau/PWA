@@ -179,7 +179,7 @@ upload.addEventListener("change", async (e) => {
                 const rawSvgText = event.target.result;
                 const parser = new DOMParser();
                 const svgDoc = parser.parseFromString(rawSvgText, "image/svg+xml");
-                
+
                 const parserError = svgDoc.querySelector("parsererror");
                 if (parserError) {
                     return reject(new Error("Invalid SVG format"));
@@ -192,11 +192,18 @@ upload.addEventListener("change", async (e) => {
 
                 // Responsive setup
                 svgElement.classList.add("editable-svg-canvas");
-                if (!svgElement.getAttribute("viewBox") && svgElement.getAttribute("width") && svgElement.getAttribute("height")) {
-                    svgElement.setAttribute("viewBox", `0 0 ${parseFloat(svgElement.getAttribute("width"))} ${parseFloat(svgElement.getAttribute("height"))}`);
+                if (
+                    !svgElement.getAttribute("viewBox") &&
+                    svgElement.getAttribute("width") &&
+                    svgElement.getAttribute("height")
+                ) {
+                    svgElement.setAttribute(
+                        "viewBox",
+                        `0 0 ${parseFloat(svgElement.getAttribute("width"))} ${parseFloat(svgElement.getAttribute("height"))}`
+                    );
                 }
 
-                // Extract viewBox dimensions to force the image element to respect them
+                // Extract viewBox dimensions
                 let vbWidth, vbHeight;
                 const viewBoxAttr = svgElement.getAttribute("viewBox");
                 if (viewBoxAttr) {
@@ -207,18 +214,18 @@ upload.addEventListener("change", async (e) => {
                     }
                 }
 
-                // Format code with line structures for #output (Untouched)
+                // Format code with line structures for #output
                 const codeElement = document.querySelector("#output");
                 if (codeElement) {
-                    codeElement.innerHTML = ""; // Clear old output
-                    
+                    codeElement.innerHTML = "";
+
                     const escapedText = rawSvgText
                         .replace(/&/g, "&amp;")
                         .replace(/</g, "&lt;")
                         .replace(/>/g, "&gt;");
-                    
+
                     const lines = escapedText.split("\n");
-                    lines.forEach(lineContent => {
+                    lines.forEach((lineContent) => {
                         const lineSpan = document.createElement("span");
                         lineSpan.className = "code-line";
                         lineSpan.innerHTML = lineContent === "" ? "&nbsp;" : lineContent;
@@ -230,27 +237,48 @@ upload.addEventListener("change", async (e) => {
                     makeSvgTextEditable(svgElement);
                 }
 
-                // --- Load SVG as an image object & show canvas (with viewBox enforced) ---
-                const img = new Image();
-                
-                // Set explicit width/height based on viewBox so it views according to it
-                if (vbWidth && vbHeight) {
-                    img.width = vbWidth;
-                    img.height = vbHeight;
+                // --- Load SVG as a high-res (300 DPI) image object ---
+                const TARGET_DPI = 300;
+                const DEFAULT_BROWSER_DPI = 96;
+                const scaleFactor = TARGET_DPI / DEFAULT_BROWSER_DPI; // 3.125x
+
+                const baseWidth =
+                    vbWidth || parseFloat(svgElement.getAttribute("width")) || 300;
+                const baseHeight =
+                    vbHeight || parseFloat(svgElement.getAttribute("height")) || 150;
+
+                const highResWidth = Math.round(baseWidth * scaleFactor);
+                const highResHeight = Math.round(baseHeight * scaleFactor);
+
+                // Ensure viewBox is present so scaling preserves aspect ratio and framing
+                if (!svgElement.getAttribute("viewBox")) {
+                    svgElement.setAttribute("viewBox", `0 0 ${baseWidth} ${baseHeight}`);
                 }
 
-                const svgUrl = URL.createObjectURL(file);
+                // Set target 300 DPI pixel dimensions on the SVG root
+                svgElement.setAttribute("width", highResWidth);
+                svgElement.setAttribute("height", highResHeight);
+
+                // Serialize modified SVG DOM into a Blob URL
+                const serializer = new XMLSerializer();
+                const updatedSvgString = serializer.serializeToString(svgElement);
+                const svgBlob = new Blob([updatedSvgString], {
+                    type: "image/svg+xml;charset=utf-8"
+                });
+                const svgUrl = URL.createObjectURL(svgBlob);
+
+                const img = new Image();
+                img.width = highResWidth;
+                img.height = highResHeight;
 
                 img.onload = () => {
                     URL.revokeObjectURL(svgUrl);
-                    
+
                     const canvas = document.querySelector("canvas");
                     if (canvas) {
-                        canvas.style.display = "block";            
+                        canvas.style.display = "block";
                     }
 
-                    // Resolves as an ImageObject array like other raster images, 
-                    // while keeping your code/editor features above fully active.
                     resolve([new ImageObject(img, file)]);
                 };
 
@@ -260,7 +288,6 @@ upload.addEventListener("change", async (e) => {
                 };
 
                 img.src = svgUrl;
-
             } catch (err) {
                 reject(err);
             }
