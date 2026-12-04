@@ -804,10 +804,7 @@ pre {
         <button onclick="tablingLine()">NewLine To Table</button>
         <button id="ocrrequired">Canvas to Text</button>
         <button onclick="googletranslate()">Translate Urdu → English</button>
-        <button onclick="document.querySelector('#output').style.margin = '1in 1in 0.7in 1in';">Margin 0.7in</button>
-        <button id="lowercase">Lowercase</button>
-        <button id="propercase">Propercase</button>
-        <button id="uppercase">Uppercase</button>      
+        <button onclick="document.querySelector('#output').style.margin = '1in 1in 0.7in 1in';">Margin 0.7in</button>        
         <button id="startBtn" onclick="startVoiceTyping('en-US')">Voice Typing (English)</button>
         <button id="urduBtn" onclick="startVoiceTyping('ur-PK')">Voice Typing (Urdu)</button>
         <button onclick="svgeditBtn()">Svg Edit & Preview</button>
@@ -1096,51 +1093,6 @@ captureBtn.addEventListener('click', async () => {
   `;
       output.innerHTML += htmlTable;
     }
-
-// Function to convert text to Proper Case
-function toProperCase(text) {
-    return text.toLowerCase().replace(/\b\p{L}/gu, char => char.toUpperCase());
-}
-
-// Helper function to handle text replacement (selection or whole element fallback)
-function modifyText(transformerFn) {
-    const selection = window.getSelection();
-
-    // Check if there is active text selected and it's not empty
-    if (selection.rangeCount > 0 && selection.toString().length > 0) {
-        const range = selection.getRangeAt(0);
-        const selectedText = range.toString();
-        
-        // Transform only the selected text
-        const transformedText = transformerFn(selectedText);
-        
-        // Replace the highlighted text with the transformed version
-        const newNode = document.createTextNode(transformedText);
-        range.deleteContents();
-        range.insertNode(newNode);
-        
-        selection.removeAllRanges();
-    } else {
-        // Fallback: if nothing is selected, convert the whole #output element
-        const output = document.getElementById("output");
-        output.innerText = transformerFn(output.innerText);
-    }
-}
-
-// 1. Proper Case Button
-document.querySelector("#propercase").addEventListener("click", function() {
-    modifyText(text => toProperCase(text));
-});
-
-// 2. Uppercase Button
-document.getElementById("uppercase").addEventListener("click", () => {
-    modifyText(text => text.toUpperCase());
-});
-
-// 3. Lowercase Button
-document.getElementById("lowercase").addEventListener("click", () => {
-    modifyText(text => text.toLowerCase());
-});
 
   </script>
   <script>
