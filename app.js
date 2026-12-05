@@ -1632,12 +1632,6 @@ async function rotateCurrentImage() {
     let lockAspectRatio = false;
     let mousePosition = null;
 
-
-    let browserZoom = 1; // your browser zoom scale
-    function getBrowserZoom() {
-      return parseFloat(getComputedStyle(document.body).zoom) || 1;
-    }
-
     function fixMouse(e) {
       const rect = canvas.getBoundingClientRect();
 
@@ -8119,97 +8113,6 @@ document.querySelector("#pdfpageassvg").addEventListener("click", async function
 
   document.querySelector(".tab-content.active").style.display = "none";
 });
-
-
-    let zoomLevel = 1; // initial zoom
-
-    function zoomIn() {
-      zoomLevel += 0.1;         // increase zoom
-      document.body.style.zoom = zoomLevel;
-    }
-
-    function zoomOut() {
-      zoomLevel -= 0.1;         // decrease zoom
-      if (zoomLevel < 0.1) zoomLevel = 0.1; // minimum zoom
-      document.body.style.zoom = zoomLevel;
-    }
-
-    function resetZoom() {
-      zoomLevel = 1;
-      document.body.style.zoom = zoomLevel;
-    }
-
-    /*
-    let zoomLevel = 1;
-    const zoomcanvas = document.querySelector('canvas');
-    const zoomctx = zoomcanvas.getContext('2d');
-    
-    // Example drawing function
-    function zoom() {
-        zoomctx.clearRect(0, 0, zoomcanvas.width, zoomcanvas.height);
-        zoomctx.save();
-        zoomctx.scale(zoomLevel, zoomLevel); // scale canvas content
-        zoomctx.fillStyle = 'red';
-        zoomctx.fillRect(50, 50, 100, 100); // example rectangle
-        zoomctx.restore();
-    }
-    
-    // Zoom functions
-    function zoomIn() {
-        zoomLevel += 0.1;
-        zoom();
-    }
-    
-    function zoomOut() {
-        zoomLevel -= 0.1;
-        if (zoomLevel < 0.1) zoomLevel = 0.1;
-        zoom();
-    }
-    
-    // Initial draw
-    zoom();
-    
-      function resetZoom() {
-        zoomLevel = 1;
-        document.body.style.zoom = zoomLevel;
-      }
-    
-        let finalTranscript = ''; // Store confirmed speech
-    
-      function startVoiceTyping() {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
-          alert("Speech Recognition not supported in this browser.");
-          return;
-        }
-    
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = 'en-US';
-    
-        recognition.onresult = function(event) {
-          let interimTranscript = '';
-    
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            const result = event.results[i];
-            if (result.isFinal) {
-              finalTranscript += result[0].transcript + ' ';
-            } else {
-              interimTranscript += result[0].transcript;
-            }
-          }
-    
-          document.getElementById('output').innerText = finalTranscript + interimTranscript;
-        };
-    
-        recognition.onerror = function(event) {
-          console.error("Speech recognition error", event);
-        };
-    
-        recognition.start();
-      }
-    */
 
     let finalTranscript = ''; // Store confirmed speech
     let recognition;
