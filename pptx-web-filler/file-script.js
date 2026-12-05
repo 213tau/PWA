@@ -6,8 +6,6 @@
 
   if (!isDirectoryListing) return;
 
-  const PWA_URL = "https://atauxel.vercel.app/";
-
   // State
   let items = [];
   let searchQuery = "";
@@ -23,12 +21,6 @@
     : true;
   let viewMode = localStorage.getItem("fe_viewMode") || "list"; // 'list' | 'grid'
   let theme = localStorage.getItem("fe_theme") || "dark"; // 'dark' | 'light'
-
-  // Multi-select state
-  let selectMode = localStorage.getItem("fe_selectMode") === "true";
-  let selectedHrefSet = new Set();
-  let lastClickedIndex = null;
-  let currentVisibleList = [];
 
   const OFFICE_SCHEMES = {
     doc: "ms-word:ofe|u|",
@@ -86,6 +78,7 @@
           if (val) dateParts.push(val);
           if (dataVal && /^\d{9,}$/.test(dataVal)) {
             const num = parseInt(dataVal, 10);
+            // Chrome stores data-value on date cells in seconds or milliseconds
             rawTimestamp = num < 1e12 ? num * 1000 : num;
           }
         }
@@ -115,13 +108,16 @@
   function parseDateToTimestamp(dateStr) {
     if (!dateStr) return 0;
 
+    // 1. Standard JS Date.parse
     const direct = Date.parse(dateStr);
     if (!Number.isNaN(direct)) return direct;
 
+    // 2. Clean commas and extra spaces
     const cleaned = dateStr.replace(/,/g, " ").replace(/\s+/g, " ").trim();
     const cleanedParsed = Date.parse(cleaned);
     if (!Number.isNaN(cleanedParsed)) return cleanedParsed;
 
+    // 3. Handle DD/MM/YYYY or MM/DD/YYYY with optional HH:MM[:SS] [AM/PM]
     const dmyMatch = cleaned.match(
       /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i
     );
@@ -251,150 +247,8 @@
     });
   }
 
-  function getSelectedItems() {
-    return items.filter((item) => !item.isDir && selectedHrefSet.has(item.href));
-  }
-
-  function toggleItemSelection(href, shiftKey = false, visibleIndex = null) {
-    const targetItem = items.find((i) => i.href === href && !i.isDir);
-    if (!targetItem) return;
-
-    if (!selectMode) {
-      selectMode = true;
-      localStorage.setItem("fe_selectMode", "true");
-      const toggleBtn = document.getElementById("fe-select-mode");
-      if (toggleBtn) toggleBtn.classList.add("active");
-    }
-
-    if (shiftKey && lastClickedIndex !== null && visibleIndex !== null) {
-      const start = Math.min(lastClickedIndex, visibleIndex);
-      const end = Math.max(lastClickedIndex, visibleIndex);
-      const shouldSelect = !selectedHrefSet.has(href);
-
-      for (let i = start; i <= end; i++) {
-        const candidate = currentVisibleList[i];
-        if (candidate && !candidate.isDir) {
-          if (shouldSelect) {
-            selectedHrefSet.add(candidate.href);
-          } else {
-            selectedHrefSet.delete(candidate.href);
-          }
-        }
-      }
-    } else {
-      if (selectedHrefSet.has(href)) {
-        selectedHrefSet.delete(href);
-      } else {
-        selectedHrefSet.add(href);
-      }
-    }
-
-    if (visibleIndex !== null) {
-      lastClickedIndex = visibleIndex;
-    }
-
-    render();
-  }
-
-  function selectAllVisibleFiles() {
-    const visibleFiles = currentVisibleList.filter((i) => !i.isDir);
-    const allSelected = visibleFiles.length > 0 && visibleFiles.every((f) => selectedHrefSet.has(f.href));
-
-    if (allSelected) {
-      visibleFiles.forEach((f) => selectedHrefSet.delete(f.href));
-    } else {
-      visibleFiles.forEach((f) => selectedHrefSet.add(f.href));
-    }
-    render();
-  }
-
-  function clearSelection() {
-    selectedHrefSet.clear();
-    lastClickedIndex = null;
-    render();
-  }
-
-  function loadSelectedToPwa() {
-    const selected = getSelectedItems();
-    if (selected.length === 0) return;
-
-    const payload = {
-      sourcePage: window.location.href,
-      sourceDir: decodeURIComponent(new URL(window.location.href).pathname),
-      loadedAt: new Date().toISOString(),
-      files: selected.map((f) => ({
-        name: f.name,
-        href: f.href,
-        ext: f.ext,
-        sizeText: f.sizeText,
-        sizeBytes: f.sizeBytes,
-        dateText: f.dateText,
-        timestamp: f.timestamp,
-      })),
-    };
-
-    // Store payload in localStorage as well in case the PWA reads from same-origin/extension/script context
-    try {
-      localStorage.setItem("fe_pwa_pending_files", JSON.stringify(payload));
-    } catch (_) {
-      // Ignore storage quota errors
-    }
-
-    // Encode payload into URL query/hash so https://atauxel.vercel.app/ receives it directly on load
-    const encoded = encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(payload)))));
-    const targetUrl = new URL(PWA_URL);
-    targetUrl.searchParams.set("loadFiles", encoded);
-
-    // Fallback hash if query string gets very long with many files
-    if (targetUrl.toString().length > 32000) {
-      targetUrl.searchParams.delete("loadFiles");
-      targetUrl.hash = `loadFiles=${encoded}`;
-    }
-
-    window.open(targetUrl.toString(), "_blank", "noopener");
-  }
-
-  function renderSelectionBar() {
-    const bar = document.getElementById("fe-selection-bar");
-    if (!bar) return;
-
-    const selected = getSelectedItems();
-    const visibleFiles = currentVisibleList.filter((i) => !i.isDir);
-    const totalBytes = selected.reduce((acc, f) => acc + (Number.isFinite(f.sizeBytes) ? f.sizeBytes : 0), 0);
-    const formattedTotalSize =
-      totalBytes >= 1024 ** 3
-        ? `${(totalBytes / 1024 ** 3).toFixed(2)} GB`
-        : totalBytes >= 1024 ** 2
-        ? `${(totalBytes / 1024 ** 2).toFixed(2)} MB`
-        : totalBytes >= 1024
-        ? `${(totalBytes / 1024).toFixed(1)} KB`
-        : `${totalBytes} B`;
-
-    bar.classList.toggle("visible", selectMode || selected.length > 0);
-    bar.innerHTML = `
-      <div class="fe-sel-info">
-        <strong>${selected.length}</strong> file${selected.length === 1 ? "" : "s"} selected
-        ${selected.length > 0 ? `<span class="fe-sel-size">(${formattedTotalSize})</span>` : ""}
-      </div>
-      <div class="fe-sel-actions">
-        <button id="fe-select-all" class="fe-btn" ${visibleFiles.length === 0 ? "disabled" : ""}>
-          ${visibleFiles.length > 0 && visibleFiles.every((f) => selectedHrefSet.has(f.href)) ? "Unselect All" : "Select All Files"}
-        </button>
-        <button id="fe-clear-sel" class="fe-btn" ${selected.length === 0 ? "disabled" : ""}>Clear</button>
-        <button id="fe-load-pwa" class="fe-btn fe-btn-primary" ${selected.length === 0 ? "disabled" : ""}>
-          🚀 Load (${selected.length}) to atauxel
-        </button>
-      </div>
-    `;
-
-    document.getElementById("fe-select-all")?.addEventListener("click", selectAllVisibleFiles);
-    document.getElementById("fe-clear-sel")?.addEventListener("click", clearSelection);
-    document.getElementById("fe-load-pwa")?.addEventListener("click", loadSelectedToPwa);
-  }
-
   function render() {
     const list = getFilteredAndSorted();
-    currentVisibleList = list;
     const parentHref = getParentHref();
     const folderCount = list.filter((i) => i.isDir).length;
     const fileCount = list.length - folderCount;
@@ -406,7 +260,6 @@
     } else if (viewMode === "list") {
       const parentRow = parentHref
         ? `<a class="fe-row fe-is-dir" href="${parentHref}">
-            ${selectMode ? `<span class="fe-check-spacer"></span>` : ""}
             <span class="fe-icon">⬆️</span>
             <span class="fe-name">.. (Parent Directory)</span>
             <span class="fe-size">—</span>
@@ -415,31 +268,20 @@
         : "";
 
       const rowsHtml = list
-        .map((item, idx) => {
-          const isChecked = !item.isDir && selectedHrefSet.has(item.href);
-          const checkboxHtml = !item.isDir
-            ? `<label class="fe-check-wrap" title="Select file">
-                 <input type="checkbox" class="fe-checkbox" data-href="${escapeHtml(item.href)}" data-idx="${idx}" ${isChecked ? "checked" : ""} />
-               </label>`
-            : selectMode
-            ? `<span class="fe-check-spacer"></span>`
-            : "";
-
-          return `
-          <div class="fe-row ${item.isDir ? "fe-is-dir" : ""} ${isChecked ? "fe-selected" : ""}">
-            ${checkboxHtml}
+        .map(
+          (item) => `
+          <a class="fe-row ${item.isDir ? "fe-is-dir" : ""}" href="${getTargetHref(item)}">
             <span class="fe-icon">${getFileIcon(item)}</span>
-            <a class="fe-name" href="${getTargetHref(item)}" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}${getOfficeBadge(item)}</a>
+            <span class="fe-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}${getOfficeBadge(item)}</span>
             <span class="fe-size">${escapeHtml(item.sizeText)}</span>
             <span class="fe-date">${escapeHtml(item.dateText)}</span>
-          </div>`;
-        })
+          </a>`
+        )
         .join("");
 
       contentHtml = `
         <div class="fe-list">
           <div class="fe-row fe-header-row">
-            ${selectMode ? `<span></span>` : ""}
             <span></span>
             <span>Name</span>
             <span style="text-align:right">Size</span>
@@ -458,55 +300,31 @@
         : "";
 
       const cardsHtml = list
-        .map((item, idx) => {
-          const isChecked = !item.isDir && selectedHrefSet.has(item.href);
-          const checkboxHtml = !item.isDir
-            ? `<label class="fe-card-check" title="Select file">
-                 <input type="checkbox" class="fe-checkbox" data-href="${escapeHtml(item.href)}" data-idx="${idx}" ${isChecked ? "checked" : ""} />
-               </label>`
-            : "";
-
+        .map((item) => {
           const preview =
             !item.isDir && isImage(item.ext)
               ? `<img src="${item.href}" loading="lazy" alt="${escapeHtml(item.name)}" />`
               : `<span class="fe-big-icon">${getFileIcon(item)}</span>`;
 
           return `
-            <div class="fe-card ${item.isDir ? "fe-is-dir" : ""} ${isChecked ? "fe-selected" : ""}">
-              ${checkboxHtml}
-              <a class="fe-card-link" href="${getTargetHref(item)}">
-                <div class="fe-thumb-box">${preview}</div>
-                <div class="fe-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-                <div class="fe-meta">${item.isDir ? "Folder" : escapeHtml(item.sizeText)}${getOfficeBadge(item)}</div>
-              </a>
-            </div>`;
+            <a class="fe-card ${item.isDir ? "fe-is-dir" : ""}" href="${getTargetHref(item)}">
+              <div class="fe-thumb-box">${preview}</div>
+              <div class="fe-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+              <div class="fe-meta">${item.isDir ? "Folder" : escapeHtml(item.sizeText)}${getOfficeBadge(item)}</div>
+            </a>`;
         })
         .join("");
 
       contentHtml = `<div class="fe-grid">${parentCard}${cardsHtml}</div>`;
     }
 
-    const contentEl = document.getElementById("fe-content");
-    contentEl.innerHTML = contentHtml;
-
-    // Bind checkbox events
-    contentEl.querySelectorAll(".fe-checkbox").forEach((cb) => {
-      cb.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const href = cb.getAttribute("data-href");
-        const idx = parseInt(cb.getAttribute("data-idx"), 10);
-        toggleItemSelection(href, e.shiftKey, Number.isNaN(idx) ? null : idx);
-      });
-    });
-
+    document.getElementById("fe-content").innerHTML = contentHtml;
     const sortLabel =
       sortBy === "date"
         ? sortAsc ? "Modified (Oldest first)" : "Modified (Newest first)"
         : `${sortBy} (${sortAsc ? "Asc" : "Desc"})`;
     document.getElementById("fe-stats-text").textContent =
       `${folderCount} folder${folderCount !== 1 ? "s" : ""}, ${fileCount} file${fileCount !== 1 ? "s" : ""} • Sorted by ${sortLabel}`;
-
-    renderSelectionBar();
   }
 
   function init() {
@@ -521,7 +339,6 @@
         <div class="fe-breadcrumbs">${buildBreadcrumbs()}</div>
         <div class="fe-controls">
           <input type="text" id="fe-search" class="fe-search" placeholder="Filter files (Press /)..." />
-          <button id="fe-select-mode" class="fe-btn ${selectMode ? "active" : ""}" title="Toggle multi-file selection mode">☑️ Select</button>
           <select id="fe-sort" class="fe-select">
             <option value="date" ${sortBy === "date" ? "selected" : ""}>Sort: Modified</option>
             <option value="name" ${sortBy === "name" ? "selected" : ""}>Sort: Name</option>
@@ -536,10 +353,9 @@
           <button id="fe-theme" class="fe-btn" title="Toggle Theme">${theme === "dark" ? "☀️" : "🌙"}</button>
         </div>
       </div>
-      <div id="fe-selection-bar" class="fe-selection-bar"></div>
       <div class="fe-stats">
         <span id="fe-stats-text"></span>
-        <span>Tip: Shift+click checkboxes for range select • .docx, .xlsx, and .pptx open directly in Word, Excel, and PowerPoint</span>
+        <span>Tip: .docx, .xlsx, and .pptx open directly in Word, Excel, and PowerPoint</span>
       </div>
       <div id="fe-content"></div>
     `;
@@ -559,13 +375,6 @@
         e.preventDefault();
         searchInput.focus();
       }
-    });
-
-    document.getElementById("fe-select-mode").addEventListener("click", (e) => {
-      selectMode = !selectMode;
-      localStorage.setItem("fe_selectMode", selectMode);
-      e.target.classList.toggle("active", selectMode);
-      render();
     });
 
     document.getElementById("fe-sort").addEventListener("change", (e) => {
