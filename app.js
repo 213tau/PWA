@@ -9181,229 +9181,348 @@ document.querySelector("#output").innerHTML = localStorage.getItem("tau");
 const organize = document.getElementById('organize');
 const organizeDataDiv = document.getElementById('organizeData');
 
-organize.addEventListener('click', async function() {
+organize.addEventListener('click', async function () {
+  if (!Array.isArray(images) || images.length === 0) {
+    organizeDataDiv.textContent = 'No images to organize.';
+    return;
+  }
+
   organizeDataDiv.innerHTML = '';
 
-  let index = 1; // Counter for serial numbers
-
-  for (const item of images) {
-    const currentIndex = index++; // Get current number and increment
-    
-    const container = document.createElement('div');
-    container.style.display = 'inline-block';
-    container.style.textAlign = 'center';
-    container.style.margin = '10px';
-    container.style.verticalAlign = 'top';
-    container.style.border = '1px solid #ddd';
-    container.style.padding = '8px';
-    container.style.borderRadius = '4px';
-
-    // 0. Serial Number Label
-    const serialLabel = document.createElement('div');
-    serialLabel.textContent = `image-${currentIndex}`;
-    serialLabel.style.fontSize = '11px';
-    serialLabel.style.fontWeight = 'bold';
-    serialLabel.style.color = '#666';
-    serialLabel.style.marginBottom = '4px';
-    container.appendChild(serialLabel);
-
-    let sizeInKB = 0;
-    let currentCanvasOrImage = null;
-    let currentBlob = null;
-    let currentBase64 = '';
-    
-    let currentFileName = item.name || item.file?.name || `image-${currentIndex}.jpg`;
-
-    // 1. File Name Input Field
-    const nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.value = currentFileName;
-    nameInput.style.width = '140px';
-    nameInput.style.marginBottom = '6px';
-    nameInput.style.fontSize = '12px';
-    nameInput.style.textAlign = 'center';
-    container.appendChild(nameInput);
-
-    // Helper to keep blob, size, and base64 cache synchronized
-    async function updateBlobAndBase64(blob) {
-      currentBlob = blob;
-      sizeInKB = blob.size / 1024;
-      currentBase64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.readAsDataURL(blob);
-      });
-    }
-
-    if (item.img instanceof HTMLElement) {
-      const clone = item.img.cloneNode(true);      
-      clone.style.maxWidth = '150px';
-      clone.style.display = 'block';
-      clone.style.margin = '0 auto';
-      clone.draggable = true;
-      container.appendChild(clone);
-      currentCanvasOrImage = clone;
-
-      if (item.blob instanceof Blob || item.file instanceof Blob) {
-        await updateBlobAndBase64(item.blob || item.file);
-      } 
-      else if (item.img.src && item.img.src.startsWith('blob:')) {
-        try {
-          const response = await fetch(item.img.src);
-          const blob = await response.blob();
-          await updateBlobAndBase64(blob);
-        } catch (e) {
-          sizeInKB = 0;
-        }
-      }
-      else if (item.img.src) {
-        currentBase64 = item.img.src;
-        sizeInKB = getSourceSizeInKB(item.img.src);
-      }
-    } 
-    else if (item.imageData instanceof ImageData) {
-      const canvas = document.createElement('canvas');
-      canvas.width = item.imageData.width;
-      canvas.height = item.imageData.height;
-      const ctx = canvas.getContext('2d');
-      ctx.putImageData(item.imageData, 0, 0);
-      
-      canvas.style.maxWidth = '150px';
-      canvas.style.display = 'block';
-      canvas.style.margin = '0 auto';
-      canvas.draggable = true;
-      container.appendChild(canvas);
-      currentCanvasOrImage = canvas;
-
-      sizeInKB = item.imageData.data.length / 1024;
-      currentBase64 = canvas.toDataURL('image/jpeg');
-    }
-
-    // Editable Size Input Container
-    const inputWrapper = document.createElement('div');
-    inputWrapper.style.marginTop = '6px';
-
-    const sizeInput = document.createElement('input');
-    sizeInput.type = 'number';
-    sizeInput.value = sizeInKB.toFixed(1);
-    sizeInput.style.width = '70px';
-    sizeInput.style.textAlign = 'center';
-    sizeInput.style.fontSize = '12px';
-
-    const kbLabel = document.createElement('span');
-    kbLabel.textContent = ' KB';
-    kbLabel.style.fontSize = '12px';
-    kbLabel.style.color = '#555';
-
-    inputWrapper.appendChild(sizeInput);
-    inputWrapper.appendChild(kbLabel);
-    container.appendChild(inputWrapper);
-
-    // Event listener to trigger compression/resize on typing target KB
-    sizeInput.addEventListener('change', async function() {
-      const targetKB = parseFloat(sizeInput.value);
-      if (isNaN(targetKB) || targetKB <= 0) return;
-
-      let targetCanvas = currentCanvasOrImage;
-      if (!(targetCanvas instanceof HTMLCanvasElement)) {
-        targetCanvas = document.createElement('canvas');
-        targetCanvas.width = currentCanvasOrImage.naturalWidth || currentCanvasOrImage.width;
-        targetCanvas.height = currentCanvasOrImage.naturalHeight || currentCanvasOrImage.height;
-        const ctx = targetCanvas.getContext('2d');
-        ctx.drawImage(currentCanvasOrImage, 0, 0);
-      }
-
-      findBestJPEGQuality(targetCanvas, targetKB, async (newBlob) => {
-        // Cache the new blob and its Base64 representation immediately
-        await updateBlobAndBase64(newBlob);
-        const newObjectURL = URL.createObjectURL(newBlob);
-        
-        if (currentCanvasOrImage instanceof HTMLImageElement) {
-          currentCanvasOrImage.src = newObjectURL;
-        } else {
-          const newImg = document.createElement('img');
-          newImg.src = newObjectURL;
-          newImg.style.maxWidth = '150px';
-          newImg.style.display = 'block';
-          newImg.style.margin = '0 auto';
-          newImg.draggable = true;
-          
-          attachDragEvent(newImg);
-          
-          container.replaceChild(newImg, currentCanvasOrImage);
-          currentCanvasOrImage = newImg;
-        }
-
-        sizeInput.value = sizeInKB.toFixed(1);
-      });
-    });
-
-    // Helper to attach drag event using the pre-cached Base64 string
-    function attachDragEvent(element) {
-      element.addEventListener('dragstart', function(e) {
-        const finalFileName = nameInput.value.trim() || `image-${currentIndex}.jpg`;
-        const downloadUrl = `image/jpeg:${finalFileName}:${currentBase64}`;
-        
-        e.dataTransfer.setData('DownloadURL', downloadUrl);
-        e.dataTransfer.setData('text/uri-list', currentBase64);
-        e.dataTransfer.setData('text/plain', currentBase64);
-      });
-    }
-
-    attachDragEvent(currentCanvasOrImage);
-    organizeDataDiv.appendChild(container);
+  for (let i = 0; i < images.length; i++) {
+    const item = images[i];
+    const currentIndex = i + 1;
+    const card = await createImageCard(item, currentIndex);
+    organizeDataDiv.appendChild(card);
   }
 });
 
-// Helper functions
-function getSourceSizeInKB(src) {
-  if (src.startsWith('data:')) {
-    const base64Marker = ';base64,';
-    const base64Index = src.indexOf(base64Marker);
-    if (base64Index !== -1) {
-      const base64Data = src.substring(base64Index + base64Marker.length);
-      const bytes = (base64Data.length * 3) / 4;
-      return bytes / 1024;
+async function createImageCard(item, currentIndex) {
+  const state = {
+    blob: null,
+    sizeInKB: 0,
+    base64: '',
+    objectUrl: null,
+    element: null,
+  };
+
+  function setObjectUrl(blob) {
+    if (state.objectUrl) {
+      URL.revokeObjectURL(state.objectUrl);
+    }
+    state.objectUrl = URL.createObjectURL(blob);
+    return state.objectUrl;
+  }
+
+  async function syncFromBlob(blob, updateElementSrc = false) {
+    if (!blob) return;
+    state.blob = blob;
+    state.sizeInKB = blob.size / 1024;
+    state.base64 = await blobToBase64(blob);
+
+    if (updateElementSrc && state.element instanceof HTMLImageElement) {
+      state.element.src = setObjectUrl(blob);
     }
   }
-  return 0;
-}
 
-function getJPEGBlob(canvas, quality, callback) {
-  canvas.toBlob((blob) => {
-    callback(blob);
-  }, 'image/jpeg', quality);
-}
+  // Card container
+  const container = document.createElement('div');
+  Object.assign(container.style, {
+    display: 'inline-block',
+    textAlign: 'center',
+    margin: '10px',
+    verticalAlign: 'top',
+    border: '1px solid #ddd',
+    padding: '8px',
+    borderRadius: '6px',
+    width: '170px',
+    boxSizing: 'border-box',
+  });
 
-function findBestJPEGQuality(canvas, targetKB, callback) {
-  let low = 0.1;
-  let high = 1.0;
-  let iterations = 10;
-  let i = 0;
+  // 0. Serial number label
+  const serialLabel = document.createElement('div');
+  serialLabel.textContent = `image-${currentIndex}`;
+  Object.assign(serialLabel.style, {
+    fontSize: '11px',
+    fontWeight: 'bold',
+    color: '#666',
+    marginBottom: '4px',
+  });
+  container.appendChild(serialLabel);
 
-  function next() {
-    if (i >= iterations) {
-      getJPEGBlob(canvas, (low + high) / 2, callback);
+  // 1. File name input
+  const defaultName = item.name || item.file?.name || `image-${currentIndex}.jpg`;
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.value = defaultName;
+  Object.assign(nameInput.style, {
+    width: '100%',
+    boxSizing: 'border-box',
+    marginBottom: '6px',
+    fontSize: '12px',
+    textAlign: 'center',
+  });
+  container.appendChild(nameInput);
+
+  // 2. Preview element
+  if (item.img instanceof HTMLElement) {
+    const clone = item.img.cloneNode(true);
+    stylePreviewElement(clone);
+    container.appendChild(clone);
+    state.element = clone;
+
+    if (item.blob instanceof Blob || item.file instanceof Blob) {
+      await syncFromBlob(item.blob || item.file, false);
+    } else if (item.img.src) {
+      try {
+        const response = await fetch(item.img.src);
+        if (!response.ok) throw new Error('Fetch failed');
+        const blob = await response.blob();
+        await syncFromBlob(blob, false);
+      } catch {
+        state.base64 = item.img.src;
+        state.sizeInKB = estimateBase64SizeInKB(item.img.src);
+      }
+    }
+  } else if (item.imageData instanceof ImageData) {
+    const canvas = document.createElement('canvas');
+    canvas.width = item.imageData.width;
+    canvas.height = item.imageData.height;
+    const ctx = canvas.getContext('2d');
+    ctx.putImageData(item.imageData, 0, 0);
+
+    stylePreviewElement(canvas);
+    container.appendChild(canvas);
+    state.element = canvas;
+
+    const blob = await canvasToBlobAsync(canvas, 'image/jpeg', 0.92);
+    if (blob) {
+      await syncFromBlob(blob, false);
+    } else {
+      state.sizeInKB = item.imageData.data.length / 1024;
+      state.base64 = canvas.toDataURL('image/jpeg', 0.92);
+    }
+  }
+
+  // 3. Target size input (KB)
+  const inputWrapper = document.createElement('div');
+  inputWrapper.style.marginTop = '8px';
+
+  const sizeInput = document.createElement('input');
+  sizeInput.type = 'number';
+  sizeInput.min = '1';
+  sizeInput.step = '0.5';
+  sizeInput.value = state.sizeInKB > 0 ? state.sizeInKB.toFixed(1) : '0.0';
+  Object.assign(sizeInput.style, {
+    width: '75px',
+    textAlign: 'center',
+    fontSize: '12px',
+  });
+
+  const kbLabel = document.createElement('span');
+  kbLabel.textContent = ' KB';
+  Object.assign(kbLabel.style, {
+    fontSize: '12px',
+    color: '#555',
+  });
+
+  const statusText = document.createElement('div');
+  Object.assign(statusText.style, {
+    fontSize: '11px',
+    color: '#777',
+    marginTop: '4px',
+    minHeight: '14px',
+  });
+
+  inputWrapper.appendChild(sizeInput);
+  inputWrapper.appendChild(kbLabel);
+  container.appendChild(inputWrapper);
+  container.appendChild(statusText);
+
+  sizeInput.addEventListener('change', async function () {
+    const targetKB = parseFloat(sizeInput.value);
+    if (isNaN(targetKB) || targetKB <= 0) {
+      sizeInput.value = state.sizeInKB.toFixed(1);
       return;
     }
 
-    const mid = (low + high) / 2;
+    statusText.textContent = 'Compressing...';
+    sizeInput.disabled = true;
 
-    getJPEGBlob(canvas, mid, (blob) => {
-      const sizeKB = blob.size / 1024;
+    try {
+      const sourceCanvas = await elementToCanvas(state.element);
+      const { blob, scaled } = await compressToTargetKB(sourceCanvas, targetKB);
 
-      if (sizeKB > targetKB) {
-        high = mid;
-      } else {
-        low = mid;
+      await syncFromBlob(blob, true);
+      sizeInput.value = state.sizeInKB.toFixed(1);
+      statusText.textContent = scaled ? 'Scaled & compressed' : 'Compressed';
+    } catch (err) {
+      console.error(err);
+      statusText.textContent = 'Cannot compress (CORS/source)';
+      sizeInput.value = state.sizeInKB.toFixed(1);
+    } finally {
+      sizeInput.disabled = false;
+    }
+  });
+
+  // 4. Download link
+  const downloadLink = document.createElement('a');
+  downloadLink.textContent = 'Download';
+  Object.assign(downloadLink.style, {
+    display: 'inline-block',
+    marginTop: '6px',
+    fontSize: '12px',
+  });
+
+  function refreshDownloadLink() {
+    const fileName = sanitizeFileName(nameInput.value, currentIndex);
+    downloadLink.download = fileName;
+    if (state.blob) {
+      downloadLink.href = setObjectUrl(state.blob);
+    } else if (state.base64) {
+      downloadLink.href = state.base64;
+    }
+  }
+
+  refreshDownloadLink();
+  nameInput.addEventListener('input', refreshDownloadLink);
+  container.appendChild(downloadLink);
+
+  // 5. Drag-and-drop support
+  if (state.element) {
+    state.element.addEventListener('dragstart', function (e) {
+      const finalFileName = sanitizeFileName(nameInput.value, currentIndex);
+      if (state.base64.startsWith('data:')) {
+        e.dataTransfer.setData('DownloadURL', `image/jpeg:${finalFileName}:${state.base64}`);
       }
-
-      i++;
-      next();
+      if (state.base64) {
+        e.dataTransfer.setData('text/uri-list', state.base64);
+        e.dataTransfer.setData('text/plain', state.base64);
+      }
     });
   }
 
-  next();
+  return container;
+}
+
+function stylePreviewElement(el) {
+  el.style.maxWidth = '150px';
+  el.style.maxHeight = '120px';
+  el.style.objectFit = 'contain';
+  el.style.display = 'block';
+  el.style.margin = '0 auto';
+  el.draggable = true;
+}
+
+function sanitizeFileName(rawName, index) {
+  const cleaned = (rawName || '').trim().replace(/[\\/:*?"<>|]+/g, '_');
+  if (!cleaned) return `image-${index}.jpg`;
+  return /\.[a-z0-9]+$/i.test(cleaned) ? cleaned : `${cleaned}.jpg`;
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function estimateBase64SizeInKB(src) {
+  if (!src || !src.startsWith('data:')) return 0;
+  const marker = ';base64,';
+  const idx = src.indexOf(marker);
+  if (idx === -1) return 0;
+  const base64Data = src.slice(idx + marker.length);
+  const padding = base64Data.endsWith('==') ? 2 : base64Data.endsWith('=') ? 1 : 0;
+  const bytes = Math.max(0, (base64Data.length * 3) / 4 - padding);
+  return bytes / 1024;
+}
+
+function canvasToBlobAsync(canvas, type = 'image/jpeg', quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    try {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('canvas.toBlob returned null'));
+      }, type, quality);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function elementToCanvas(el) {
+  if (el instanceof HTMLCanvasElement) {
+    const copy = document.createElement('canvas');
+    copy.width = el.width;
+    copy.height = el.height;
+    copy.getContext('2d').drawImage(el, 0, 0);
+    return copy;
+  }
+
+  if (el instanceof HTMLImageElement) {
+    if (!el.complete) {
+      await new Promise((res, rej) => {
+        el.onload = res;
+        el.onerror = rej;
+      });
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = el.naturalWidth || el.width;
+    canvas.height = el.naturalHeight || el.height;
+    canvas.getContext('2d').drawImage(el, 0, 0);
+    return canvas;
+  }
+
+  throw new Error('Unsupported element type');
+}
+
+async function findBestJPEGQuality(canvas, targetKB) {
+  let low = 0.05;
+  let high = 1.0;
+  let bestBlob = await canvasToBlobAsync(canvas, 'image/jpeg', 0.8);
+
+  for (let i = 0; i < 10; i++) {
+    const mid = (low + high) / 2;
+    const blob = await canvasToBlobAsync(canvas, 'image/jpeg', mid);
+    const sizeKB = blob.size / 1024;
+
+    if (sizeKB <= targetKB) {
+      bestBlob = blob;
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  return bestBlob;
+}
+
+async function compressToTargetKB(sourceCanvas, targetKB) {
+  let blob = await findBestJPEGQuality(sourceCanvas, targetKB);
+  if (blob.size / 1024 <= targetKB) {
+    return { blob, scaled: false };
+  }
+
+  // If quality alone is still above targetKB, progressively scale down dimensions
+  let scale = 0.85;
+  let scaled = false;
+
+  while (blob.size / 1024 > targetKB && scale >= 0.15) {
+    const resized = document.createElement('canvas');
+    resized.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+    resized.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+    resized.getContext('2d').drawImage(sourceCanvas, 0, 0, resized.width, resized.height);
+
+    blob = await findBestJPEGQuality(resized, targetKB);
+    scaled = true;
+    scale *= 0.8;
+  }
+
+  return { blob, scaled };
 }
 
 function googlesearch(){
