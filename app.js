@@ -10,16 +10,32 @@
     let draggingPoint = null;
 
     class ImageObject {
-  constructor(img, altText = "") {
+  constructor(img, altText = "", name = "") {
     this.img = img;
+    const width = img?.naturalWidth || img?.width || 0;
+    const height = img?.naturalHeight || img?.height || 0;
+
     this.points = [
       { x: 0, y: 0 },
-      { x: img.width, y: 0 },
-      { x: img.width, y: img.height },
-      { x: 0, y: img.height }
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height }
     ];
     this.imageData = null;
     this.altText = altText; // Stores the specific image text
+    this.name = name || img?.alt || img?.dataset?.name || "";
+  }
+
+  refreshPoints() {
+    const width = this.img?.naturalWidth || this.img?.width || 0;
+    const height = this.img?.naturalHeight || this.img?.height || 0;
+
+    this.points = [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height }
+    ];
   }
 }
 
@@ -9250,11 +9266,15 @@ async function createImageCard(item, currentIndex) {
   });
   container.appendChild(serialLabel);
 
-  // 1. File name input
-  const defaultName = item.name || item.file?.name || `image-${currentIndex}.jpg`;
+  const initialName = item.name || item.file?.name || `image-${currentIndex}.jpg`;
+  state.fileName = sanitizeFileName(initialName, currentIndex);
+  if (item && typeof item === 'object') {
+    item.name = state.fileName;
+  }
+
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
-  nameInput.value = defaultName;
+  nameInput.value = state.fileName;
   Object.assign(nameInput.style, {
     width: '100%',
     boxSizing: 'border-box',
@@ -9383,6 +9403,37 @@ async function createImageCard(item, currentIndex) {
       downloadLink.href = state.base64;
     }
   }
+
+  function syncFileName(rawValue, normalizeInput = false) {
+    state.fileName = sanitizeFileName(rawValue, currentIndex);
+    downloadLink.download = state.fileName;
+
+    if (item && typeof item === 'object') {
+      item.name = state.fileName;
+    }
+
+    if (normalizeInput) {
+      nameInput.value = state.fileName;
+    }
+
+    if (state.blob) {
+      downloadLink.href = setObjectUrl(state.blob);
+    } else if (state.base64) {
+      downloadLink.href = state.base64;
+    }
+  }
+
+  syncFileName(nameInput.value, true);
+
+  // Update images[i].name immediately as the user types
+  nameInput.addEventListener('input', function () {
+    syncFileName(nameInput.value, false);
+  });
+
+  // Normalize the visible input text when done typing (blur or Enter)
+  nameInput.addEventListener('change', function () {
+    syncFileName(nameInput.value, true);
+  });
 
   refreshDownloadLink();
   nameInput.addEventListener('input', refreshDownloadLink);
