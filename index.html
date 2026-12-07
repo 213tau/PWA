@@ -4713,6 +4713,7 @@ window.addEventListener('dragstart', (e) => {
       position: absolute;
       display: none;
       align-items: center;
+      flex-wrap: wrap;
       gap: 2px;
       background: #ffffff;
       padding: 4px 6px;
@@ -4741,7 +4742,7 @@ window.addEventListener('dragstart', (e) => {
       justify-content: center;
       white-space: nowrap;
     }
-    #ft-bar select { max-width: 84px; padding-right: 2px; }
+    #ft-bar select { max-width: 92px; padding-right: 2px; }
     #ft-bar button:hover, #ft-bar select:hover, #ft-bar button.active { background: #f1f3f5; }
     .ft-div { width: 1px; height: 16px; background: #e5e7eb; margin: 0 2px; flex-shrink: 0; }
     .ft-color {
@@ -4781,14 +4782,32 @@ window.addEventListener('dragstart', (e) => {
   };
 
   const fontFamily = makeSelect("ft-ff", "Font", [
-    ["Arial", "Arial"], ["Georgia", "Georgia"], ["Mono", "'Courier New'"],
-    ["Serif", "'Times New Roman'"], ["Verdana", "Verdana"]
+    ["Arial", "Arial"],
+    ["Calibri", "Calibri, sans-serif"],
+    ["Cambria", "Cambria, serif"],
+    ["Garamond", "Garamond, serif"],
+    ["Georgia", "Georgia"],
+    ["Mono", "'Courier New'"],
+    ["Serif", "'Times New Roman'"],
+    ["Tahoma", "Tahoma, sans-serif"],
+    ["Trebuchet", "'Trebuchet MS', sans-serif"],
+    ["Verdana", "Verdana"]
   ], "Arial");
 
-  const fontSize = makeSelect("ft-fs", "Size", [
-    ["12", "12px"], ["14", "14px"], ["16", "16px"],
-    ["20", "20px"], ["24", "24px"], ["32", "32px"]
-  ], "16px");
+  const fontSize = makeSelect("ft-fs", "Size (pt)", [
+    ["8 pt", "8pt"],
+    ["9 pt", "9pt"],
+    ["10 pt", "10pt"],
+    ["11 pt", "11pt"],
+    ["12 pt", "12pt"],
+    ["14 pt", "14pt"],
+    ["16 pt", "16pt"],
+    ["18 pt", "18pt"],
+    ["20 pt", "20pt"],
+    ["24 pt", "24pt"],
+    ["28 pt", "28pt"],
+    ["36 pt", "36pt"]
+  ], "12pt");
 
   const boldBtn = el("button", { type: "button", id: "ft-b", title: "Bold", innerHTML: "<b>B</b>" });
   const italicBtn = el("button", { type: "button", id: "ft-i", title: "Italic", innerHTML: "<i>I</i>" });
@@ -4800,13 +4819,14 @@ window.addEventListener('dragstart', (e) => {
   const dirBtn = el("button", { type: "button", id: "ft-dir", title: "Direction: LTR / RTL", textContent: "⇄" });
   const alignBtn = el("button", { type: "button", id: "ft-align", title: "Align Left", textContent: "⇤" });
   const justifyBtn = el("button", { type: "button", id: "ft-justify", title: "Justify", textContent: "≡" });
+  const indentBtn = el("button", { type: "button", id: "ft-indent", title: "Cycle Text Indent (0 / 2em / 4em)", textContent: "⇥|" });
 
   const bar = el("div", { id: "ft-bar" }, [
     fontFamily, fontSize, el("span", { className: "ft-div" }),
     boldBtn, italicBtn, underlineBtn, el("span", { className: "ft-div" }),
     textColor.wrap, bgColor.wrap, el("span", { className: "ft-div" }),
     caseBtn, formatBtn, el("span", { className: "ft-div" }),
-    dirBtn, alignBtn, justifyBtn
+    dirBtn, alignBtn, justifyBtn, indentBtn
   ]);
   document.body.appendChild(bar);
 
@@ -4816,6 +4836,7 @@ window.addEventListener('dragstart', (e) => {
     { value: "center", icon: "⇥⇤", title: "Align Center" },
     { value: "right", icon: "⇥", title: "Align Right" }
   ];
+  const indents = ["0px", "2em", "4em"];
 
   const getContainer = () => document.querySelector(TARGET_SELECTOR) || document.body;
   const toProperCase = (str) => str.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
@@ -4833,7 +4854,6 @@ window.addEventListener('dragstart', (e) => {
     const clean = str.trim().replace(/,/g, "");
     let d, m, y;
 
-    // 1. DD MMM YYYY (e.g., 24 Nov 2026)
     let match = clean.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
     if (match && MONTH_MAP[match[2].toLowerCase()]) {
       d = Number(match[1]);
@@ -4842,7 +4862,6 @@ window.addEventListener('dragstart', (e) => {
       return { d, m, y, currentIdx: 0 };
     }
 
-    // 2. YYYY-MM-DD (ISO)
     match = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
     if (match) {
       y = Number(match[1]);
@@ -4851,7 +4870,6 @@ window.addEventListener('dragstart', (e) => {
       return { d, m, y, currentIdx: 4 };
     }
 
-    // 3. Separated by ., -, or /
     match = clean.match(/^(\d{1,2})([.\-/])(\d{1,2})\2(\d{4})$/);
     if (match) {
       const p1 = Number(match[1]);
@@ -4877,7 +4895,6 @@ window.addEventListener('dragstart', (e) => {
     const leading = raw.match(/^\s*/)[0];
     const trailing = raw.match(/\s*$/)[0];
 
-    // 1. CNIC: 13 digits (ddddd-ddddddd-d <-> ddddddddddddd)
     const cnicMatch = trimmed.match(/^(\d{5})-?(\d{7})-?(\d)$/);
     if (cnicMatch) {
       const formatted = trimmed.includes("-")
@@ -4886,7 +4903,6 @@ window.addEventListener('dragstart', (e) => {
       return leading + formatted + trailing;
     }
 
-    // 2. Phone (+92 3dd ddddddd -> 03ddddddddd -> 03dd-ddddddd -> +923ddddddddd -> +92 3dd ddddddd)
     const phoneMatch = trimmed.match(/^(?:\+92[\s-]?|0)(3\d{2})[\s-]?(\d{7})$/);
     if (phoneMatch) {
       const code = phoneMatch[1];
@@ -4902,7 +4918,6 @@ window.addEventListener('dragstart', (e) => {
       return leading + next + trailing;
     }
 
-    // 3. Date
     const dateInfo = parseDateParts(trimmed);
     if (dateInfo) {
       const { d, m, y } = dateInfo;
@@ -4921,15 +4936,9 @@ window.addEventListener('dragstart', (e) => {
         const canonicalKey = `${y}-${m}-${d}`;
         let currentIdx = variants.indexOf(trimmed);
 
-        if (currentIdx === -1 && startVariants.has(trimmed)) {
-          currentIdx = 0;
-        }
-        if (lastDateCycle.key === canonicalKey && lastDateCycle.idx !== -1) {
-          currentIdx = lastDateCycle.idx;
-        }
-        if (currentIdx === -1) {
-          currentIdx = 0;
-        }
+        if (currentIdx === -1 && startVariants.has(trimmed)) currentIdx = 0;
+        if (lastDateCycle.key === canonicalKey && lastDateCycle.idx !== -1) currentIdx = lastDateCycle.idx;
+        if (currentIdx === -1) currentIdx = 0;
 
         const nextIdx = (currentIdx + 1) % variants.length;
         lastDateCycle = { key: canonicalKey, idx: nextIdx };
@@ -4940,7 +4949,7 @@ window.addEventListener('dragstart', (e) => {
     return raw;
   }
 
-  // --- Scoped Block Isolation (Prevents affecting unselected text) ---
+  // --- Scoped Block Isolation (Safe for contenteditable) ---
   function getTargetBlocks(container) {
     const sel = window.getSelection();
     if (!sel.rangeCount || sel.isCollapsed) return [];
@@ -4950,21 +4959,16 @@ window.addEventListener('dragstart', (e) => {
 
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
       acceptNode: (node) => {
-        if (!BLOCK_TAGS.has(node.tagName)) return NodeFilter.FILTER_SKIP;
+        if (node === container || !BLOCK_TAGS.has(node.tagName)) return NodeFilter.FILTER_SKIP;
         const hasChildBlock = Array.from(node.children).some((c) => BLOCK_TAGS.has(c.tagName));
         if (hasChildBlock) return NodeFilter.FILTER_SKIP;
 
         const nodeRange = document.createRange();
         nodeRange.selectNodeContents(node);
 
-        const startsAfterSelection =
-          range.compareBoundaryPoints(Range.END_TO_START, nodeRange) <= 0;
-        const endsBeforeSelection =
-          range.compareBoundaryPoints(Range.START_TO_END, nodeRange) >= 0;
-
-        if (startsAfterSelection || endsBeforeSelection) {
-          return NodeFilter.FILTER_SKIP;
-        }
+        const startsAfterSelection = range.compareBoundaryPoints(Range.END_TO_START, nodeRange) <= 0;
+        const endsBeforeSelection = range.compareBoundaryPoints(Range.START_TO_END, nodeRange) >= 0;
+        if (startsAfterSelection || endsBeforeSelection) return NodeFilter.FILTER_SKIP;
 
         const overlapStart =
           range.compareBoundaryPoints(Range.START_TO_START, nodeRange) > 0
@@ -4979,19 +4983,13 @@ window.addEventListener('dragstart', (e) => {
         overlapRange.setStart(overlapStart[0], overlapStart[1]);
         overlapRange.setEnd(overlapEnd[0], overlapEnd[1]);
 
-        if (overlapRange.collapsed || !overlapRange.toString().trim()) {
-          return NodeFilter.FILTER_SKIP;
-        }
-
+        if (overlapRange.collapsed || !overlapRange.toString().trim()) return NodeFilter.FILTER_SKIP;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
 
     let current;
-    while ((current = walker.nextNode())) {
-      blocks.add(current);
-    }
-
+    while ((current = walker.nextNode())) blocks.add(current);
     if (blocks.size > 0) return Array.from(blocks);
 
     let ancestor = range.commonAncestorContainer;
@@ -5001,7 +4999,7 @@ window.addEventListener('dragstart', (e) => {
       ancestor = ancestor.parentElement;
     }
 
-    // Bare inline text directly inside container: isolate ONLY the selected line/range into a <div>
+    // Bare inline text directly inside contenteditable container: wrap line into <div>
     const lineRange = range.cloneRange();
 
     let startNode = range.startContainer;
@@ -5071,6 +5069,12 @@ window.addEventListener('dragstart', (e) => {
     dirBtn.classList.toggle("active", isRtl);
     dirBtn.textContent = isRtl ? "RTL" : "LTR";
     dirBtn.title = isRtl ? "Direction: RTL (Click for LTR)" : "Direction: LTR (Click for RTL)";
+
+    // Sync Text Indent
+    const rawIndent = target.style.textIndent || "0px";
+    const hasIndent = rawIndent !== "0px" && rawIndent !== "0" && rawIndent !== "";
+    indentBtn.classList.toggle("active", hasIndent);
+    indentBtn.title = hasIndent ? `Text Indent: ${rawIndent} (Click to cycle)` : "Text Indent: None (Click to indent)";
   }
 
   function reselect(node) {
@@ -5079,6 +5083,15 @@ window.addEventListener('dragstart', (e) => {
     range.selectNodeContents(node);
     sel.removeAllRanges();
     sel.addRange(range);
+  }
+
+  function getSelectionRect(range) {
+    let rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      const rects = range.getClientRects();
+      if (rects.length > 0) rect = rects[0];
+    }
+    return rect;
   }
 
   function positionBar() {
@@ -5090,12 +5103,15 @@ window.addEventListener('dragstart', (e) => {
       return;
     }
 
+    const range = sel.getRangeAt(0);
+    const rect = getSelectionRect(range);
+    if (rect.width === 0 && rect.height === 0) return;
+
     syncBlockButtons(container);
 
-    const rect = sel.getRangeAt(0).getBoundingClientRect();
     bar.style.display = "flex";
-
     const barRect = bar.getBoundingClientRect();
+
     const minLeft = window.scrollX + PADDING;
     const maxLeft = window.scrollX + document.documentElement.clientWidth - barRect.width - PADDING;
     const minTop = window.scrollY + PADDING;
@@ -5127,10 +5143,23 @@ window.addEventListener('dragstart', (e) => {
     if (e.target.tagName !== "SELECT" && e.target.tagName !== "INPUT") e.preventDefault();
   });
 
-  document.addEventListener("mouseup", () => setTimeout(positionBar, 10));
-  document.addEventListener("keyup", positionBar);
-  window.addEventListener("resize", positionBar);
+  document.addEventListener("mouseup", () => requestAnimationFrame(positionBar));
+  document.addEventListener("keyup", () => requestAnimationFrame(positionBar));
   window.addEventListener("scroll", () => { if (bar.style.display === "flex") positionBar(); }, { passive: true });
+
+  // Safe resize handling without mutating or skipping contenteditable lines
+  let resizeRaf = null;
+  const handleResize = () => {
+    if (bar.style.display !== "flex") return;
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(positionBar);
+  };
+  window.addEventListener("resize", handleResize, { passive: true });
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(handleResize);
+    const targetEl = document.querySelector(TARGET_SELECTOR);
+    if (targetEl) ro.observe(targetEl);
+  }
 
   caseBtn.addEventListener("click", () => {
     const fns = [toProperCase, (t) => t.toUpperCase(), (t) => t.toLowerCase()];
@@ -5190,6 +5219,19 @@ window.addEventListener('dragstart', (e) => {
     positionBar();
   });
 
+  indentBtn.addEventListener("click", () => {
+    const container = getContainer();
+    const blocks = getTargetBlocks(container);
+    if (!blocks.length) return;
+
+    const current = blocks[0].style.textIndent || "0px";
+    const idx = indents.indexOf(current);
+    const nextIndent = indents[(idx + 1) % indents.length];
+
+    blocks.forEach((b) => (b.style.textIndent = nextIndent));
+    positionBar();
+  });
+
   boldBtn.addEventListener("click", () => { document.execCommand("bold", false, null); positionBar(); });
   italicBtn.addEventListener("click", () => { document.execCommand("italic", false, null); positionBar(); });
   underlineBtn.addEventListener("click", () => { document.execCommand("underline", false, null); positionBar(); });
@@ -5199,9 +5241,9 @@ window.addEventListener('dragstart', (e) => {
     const sel = window.getSelection();
     if (!sel.rangeCount || sel.isCollapsed) return;
     const range = sel.getRangeAt(0);
-    const span = el("span", { textContent: range.toString() });
+    const span = document.createElement("span");
     span.style.fontSize = e.target.value;
-    range.deleteContents();
+    span.appendChild(range.extractContents());
     range.insertNode(span);
     reselect(span);
     positionBar();
