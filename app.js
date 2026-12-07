@@ -8235,6 +8235,7 @@ document.querySelector("#pdfpageassvg").addEventListener("click", async function
       document.querySelector('#output').style.textAlign = "right";
       document.querySelector('#output').dir = "rtl";
       document.querySelector('#output').style.fontFamily = "jameel-noori-nastaleeq";
+      document.querySelector('#output').style.size = "18pt";
     })
 
     async function ocrwarp() {
