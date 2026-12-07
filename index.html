@@ -4704,7 +4704,7 @@ window.addEventListener('dragstart', (e) => {
 
 (() => {
   const TARGET_SELECTOR = "#output"; // Change to your container selector or "body"
-  const PADDING = 8;
+  const PADDING = 6;
   const BLOCK_TAGS = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE", "SECTION", "ARTICLE"]);
 
   const style = document.createElement("style");
@@ -4718,43 +4718,45 @@ window.addEventListener('dragstart', (e) => {
       overflow-y: hidden;
       scrollbar-width: none;
       -ms-overflow-style: none;
-      gap: 2px;
+      min-width: 0;
+      width: max-content;
+      gap: 1px;
       background: #ffffff;
-      padding: 4px 6px;
+      padding: 3px 4px;
+      margin: 0;
       border-radius: 6px;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.08);
       z-index: 9999;
       user-select: none;
-      max-width: calc(100vw - ${PADDING * 2}px);
       font-family: system-ui, -apple-system, sans-serif;
       box-sizing: border-box;
     }
     #ft-bar::-webkit-scrollbar { display: none; }
-    #ft-bar, #ft-bar * { box-sizing: border-box; }
+    #ft-bar, #ft-bar * { box-sizing: border-box; margin: 0; }
     #ft-bar button, #ft-bar select {
       background: transparent;
       border: none;
       border-radius: 4px;
-      padding: 0 6px;
+      padding: 0 5px;
       font-size: 12px;
       font-weight: 600;
       color: #222222;
       cursor: pointer;
-      height: 26px;
-      line-height: 26px;
+      height: 24px;
+      line-height: 24px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       white-space: nowrap;
       flex-shrink: 0;
     }
-    #ft-bar select { max-width: 88px; padding-right: 2px; }
+    #ft-bar select { max-width: 82px; padding-right: 1px; }
     #ft-bar button:hover, #ft-bar select:hover, #ft-bar button.active { background: #f1f3f5; }
-    .ft-div { width: 1px; height: 16px; background: #e5e7eb; margin: 0 2px; flex-shrink: 0; }
+    .ft-div { width: 1px; height: 14px; background: #e5e7eb; margin: 0 1px; flex-shrink: 0; }
     .ft-color {
       position: relative;
-      width: 26px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
       border-radius: 4px;
       display: inline-flex;
       align-items: center;
@@ -4764,14 +4766,15 @@ window.addEventListener('dragstart', (e) => {
     }
     .ft-color:hover { background: #f1f3f5; }
     .ft-color input[type="color"] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-    .ft-a { font-size: 12px; font-weight: 700; line-height: 1; border-bottom: 2.5px solid #e11d48; pointer-events: none; }
-    .ft-bg { font-size: 11px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 2px; background: #fef08a; pointer-events: none; }
+    .ft-a { font-size: 12px; font-weight: 700; line-height: 1; border-bottom: 2px solid #e11d48; pointer-events: none; }
+    .ft-bg { font-size: 11px; font-weight: 700; line-height: 1; padding: 2px; border-radius: 2px; background: #fef08a; pointer-events: none; }
 
-    @media (max-width: 600px) {
-      #ft-bar { padding: 3px 4px; gap: 1px; }
-      #ft-bar button, #ft-bar select { padding: 0 5px; font-size: 11px; height: 24px; line-height: 24px; }
-      #ft-bar select { max-width: 68px; }
-      .ft-color { width: 24px; height: 24px; }
+    @media (max-width: 640px), (max-height: 520px) {
+      #ft-bar { padding: 2px 3px; gap: 0; border-radius: 5px; }
+      #ft-bar button, #ft-bar select { padding: 0 4px; font-size: 11px; height: 22px; line-height: 22px; }
+      #ft-bar select { max-width: 64px; }
+      .ft-div { height: 12px; margin: 0; }
+      .ft-color { width: 22px; height: 22px; }
     }
   `;
   document.head.appendChild(style);
@@ -5012,7 +5015,6 @@ window.addEventListener('dragstart', (e) => {
       ancestor = ancestor.parentElement;
     }
 
-    // Bare inline text directly inside contenteditable container: wrap line into <div>
     const lineRange = range.cloneRange();
 
     let startNode = range.startContainer;
@@ -5067,7 +5069,6 @@ window.addEventListener('dragstart', (e) => {
     const target = node || container;
     const computed = getComputedStyle(target);
 
-    // Sync Text Align
     const currentAlign = (target.style.textAlign || computed.textAlign || "left").toLowerCase();
     justifyBtn.classList.toggle("active", currentAlign === "justify");
     const idx = alignments.findIndex((a) => currentAlign.includes(a.value));
@@ -5076,14 +5077,12 @@ window.addEventListener('dragstart', (e) => {
     alignBtn.textContent = alignments[safeIdx].icon;
     alignBtn.title = alignments[safeIdx].title;
 
-    // Sync Direction (LTR / RTL)
     const currentDir = (target.getAttribute("dir") || target.style.direction || computed.direction || "ltr").toLowerCase();
     const isRtl = currentDir === "rtl";
     dirBtn.classList.toggle("active", isRtl);
     dirBtn.textContent = isRtl ? "RTL" : "LTR";
     dirBtn.title = isRtl ? "Direction: RTL (Click for LTR)" : "Direction: LTR (Click for RTL)";
 
-    // Sync Text Indent
     const rawIndent = target.style.textIndent || "0px";
     const hasIndent = rawIndent !== "0px" && rawIndent !== "0" && rawIndent !== "";
     indentBtn.classList.toggle("active", hasIndent);
@@ -5107,6 +5106,24 @@ window.addEventListener('dragstart', (e) => {
     return rect;
   }
 
+  function getViewportBounds() {
+    const vv = window.visualViewport;
+    if (vv) {
+      return {
+        left: vv.offsetLeft,
+        top: vv.offsetTop,
+        width: vv.width,
+        height: vv.height
+      };
+    }
+    return {
+      left: 0,
+      top: 0,
+      width: document.documentElement.clientWidth || window.innerWidth,
+      height: document.documentElement.clientHeight || window.innerHeight
+    };
+  }
+
   function positionBar() {
     const container = getContainer();
     const sel = window.getSelection();
@@ -5122,25 +5139,29 @@ window.addEventListener('dragstart', (e) => {
 
     syncBlockButtons(container);
 
+    const vp = getViewportBounds();
+    const availWidth = Math.max(120, vp.width - PADDING * 2);
+    bar.style.maxWidth = `${availWidth}px`;
     bar.style.display = "flex";
+
     const barRect = bar.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth || window.innerWidth;
-    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const minLeft = vp.left + PADDING;
+    const maxLeft = vp.left + vp.width - barRect.width - PADDING;
+    const minTop = vp.top + PADDING;
+    const maxTop = vp.top + vp.height - barRect.height - PADDING;
 
-    const minLeft = PADDING;
-    const maxLeft = vw - barRect.width - PADDING;
-    const minTop = PADDING;
-    const maxTop = vh - barRect.height - PADDING;
-
-    let top = rect.top - barRect.height - 8;
-    if (top < minTop) top = rect.bottom + 8;
+    let top = rect.top - barRect.height - 6;
+    if (top < minTop) top = rect.bottom + 6;
+    if (top > maxTop) {
+      top = Math.max(minTop, Math.min(rect.bottom + 6, maxTop));
+    }
 
     let left = rect.left + rect.width / 2 - barRect.width / 2;
     left = Math.max(minLeft, Math.min(left, Math.max(minLeft, maxLeft)));
     top = Math.max(minTop, Math.min(top, Math.max(minTop, maxTop)));
 
-    bar.style.top = `${top}px`;
-    bar.style.left = `${left}px`;
+    bar.style.top = `${Math.round(top)}px`;
+    bar.style.left = `${Math.round(left)}px`;
   }
 
   function transformSelection(fn) {
