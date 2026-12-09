@@ -314,6 +314,12 @@ pre {
   #main{
     display:block !important;
   }
+  #ft-bar button,
+#ft-bar select,
+#ft-bar input {
+  flex: 1 1 20px;
+  font-size: 15px;
+}
 }
 
 /* --- Print Styling --- */
@@ -4800,7 +4806,7 @@ window.addEventListener('dragstart', (e) => {
 
   const fontFamily = makeSelect("ft-ff", "Font", [
     ["Arial", "Arial"],
-    ["jameel-noori-nastaleeq", "Jameel Noori Nastaleeq"],
+    ["Jameel Noori Nastaleeq", "jameel-noori-nastaleeq"],
     ["Bombay Unicode", "Bombay Unicode"],
     ["Calibri", "Calibri, sans-serif"],
     ["Cambria", "Cambria, serif"],
