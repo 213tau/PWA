@@ -11271,7 +11271,19 @@ async function convertCanvasToSVGhybrid(mode = 'full-layout', sampleColors = fal
     return svgEl;
 }
 
-async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors = false, targetContainer = null) {
+async function convertCanvasToSVGLayout(
+    mode = 'complete-layout',
+    sampleColors = false,
+    targetContainer = null,
+    options = {}
+) {
+    const {
+        erodeIterations = 1,
+        ocrScale = 1.5,
+        minConfidence = 40,
+        lumaThreshold = 155
+    } = options;
+
     const sourceCanvas = document.getElementById('canvas');
     if (!sourceCanvas) throw new Error("Canvas element with ID 'canvas' not found.");
 
@@ -11300,8 +11312,11 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
     }
     const data = mainImgData.data;
 
-    // Morphological Erosion (3x3 structuring element on 1 = foreground, 0 = background)
-    function erodeBinaryMap(srcMap, width, height, iterations = 1) {
+    // 4-Neighbor Cross Morphological Erosion (1 = foreground, 0 = background)
+    // Gentler than 8-neighbor 3x3 erosion: preserves thin strokes & crossbars better
+    function erodeBinaryCross(srcMap, width, height, iterations = 1) {
+        if (iterations <= 0) return new Uint8Array(srcMap);
+
         let current = new Uint8Array(srcMap);
         let next = new Uint8Array(width * height);
 
@@ -11313,17 +11328,17 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
                     const idx = rowOffset + x;
                     if (!current[idx]) continue;
 
-                    // Keep foreground pixel only if entire 3x3 neighborhood is foreground
+                    // Keep pixel only if N, S, E, W neighbors are all foreground
                     if (
-                        current[idx - width - 1] && current[idx - width] && current[idx - width + 1] &&
-                        current[idx - 1] &&                                 current[idx + 1] &&
-                        current[idx + width - 1] && current[idx + width] && current[idx + width + 1]
+                        current[idx - width] &&
+                        current[idx + width] &&
+                        current[idx - 1] &&
+                        current[idx + 1]
                     ) {
                         next[idx] = 1;
                     }
                 }
             }
-            // Swap buffers for multi-iteration support
             const temp = current;
             current = next;
             next = temp;
@@ -11346,94 +11361,95 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
         return cleaned;
     };
 
-    // 1. CCL Layout Component Extraction (Uses un-eroded shapes, eroded text boxes)
-    function computeLayoutComponents(rawBinaryMap, erodedBinaryMap) {
-        const runCCL = (binMap) => {
-            const labels = new Int32Array(w * h);
-            const parent = [0];
-            let nextLabel = 1;
+    function runCCL(binMap) {
+        const labels = new Int32Array(w * h);
+        const parent = [0];
+        let nextLabel = 1;
 
-            const find = (i) => {
-                let root = i;
-                while (root !== parent[root]) root = parent[root];
-                let curr = i;
-                while (curr !== root) {
-                    let nxt = parent[curr];
-                    parent[curr] = root;
-                    curr = nxt;
-                }
-                return root;
-            };
-
-            const union = (i, j) => {
-                const rootI = find(i);
-                const rootJ = find(j);
-                if (rootI !== rootJ) parent[rootI] = rootJ;
-            };
-
-            for (let y = 0; y < h; y++) {
-                const rowOffset = y * w;
-                for (let x = 0; x < w; x++) {
-                    const idx = rowOffset + x;
-                    if (!binMap[idx]) continue;
-
-                    const west = x > 0 ? labels[idx - 1] : 0;
-                    const north = y > 0 ? labels[idx - w] : 0;
-
-                    if (!west && !north) {
-                        labels[idx] = nextLabel;
-                        parent[nextLabel] = nextLabel;
-                        nextLabel++;
-                    } else if (west && !north) {
-                        labels[idx] = west;
-                    } else if (!west && north) {
-                        labels[idx] = north;
-                    } else {
-                        labels[idx] = west;
-                        union(west, north);
-                    }
-                }
+        const find = (i) => {
+            let root = i;
+            while (root !== parent[root]) root = parent[root];
+            let curr = i;
+            while (curr !== root) {
+                let nxt = parent[curr];
+                parent[curr] = root;
+                curr = nxt;
             }
-
-            const boxMap = {};
-            for (let y = 0; y < h; y++) {
-                const rowOffset = y * w;
-                for (let x = 0; x < w; x++) {
-                    const idx = rowOffset + x;
-                    const label = labels[idx];
-                    if (!label) continue;
-                    const root = find(label);
-
-                    let b = boxMap[root];
-                    if (!b) {
-                        b = boxMap[root] = { x0: x, y0: y, x1: x, y1: y, count: 0 };
-                    }
-                    if (x < b.x0) b.x0 = x;
-                    if (x > b.x1) b.x1 = x;
-                    if (y < b.y0) b.y0 = y;
-                    if (y > b.y1) b.y1 = y;
-                    b.count++;
-                }
-            }
-            return Object.values(boxMap);
+            return root;
         };
 
-        // Extract thin lines & containers from raw binary map so 1px lines aren't wiped out by erosion
-        const rawBoxes = runCCL(rawBinaryMap);
-        const layoutShapes = [];
-        rawBoxes.forEach(b => {
-            const boxW = b.x1 - b.x0;
-            const boxH = b.y1 - b.y0;
-            const aspect = boxW / (boxH || 1);
+        const union = (i, j) => {
+            const rootI = find(i);
+            const rootJ = find(j);
+            if (rootI !== rootJ) parent[rootI] = rootJ;
+        };
 
-            if ((boxH <= 3 && boxW > 30) || (boxW <= 3 && boxH > 30)) {
-                layoutShapes.push({ type: 'line', ...b });
-            } else if (b.count > 10 && boxW > 40 && boxH > 40 && (aspect > 3 || aspect < 0.3 || (boxW < w * 0.9 && boxH < h * 0.9))) {
-                layoutShapes.push({ type: 'container', ...b });
+        for (let y = 0; y < h; y++) {
+            const rowOffset = y * w;
+            for (let x = 0; x < w; x++) {
+                const idx = rowOffset + x;
+                if (!binMap[idx]) continue;
+
+                const west = x > 0 ? labels[idx - 1] : 0;
+                const north = y > 0 ? labels[idx - w] : 0;
+
+                if (!west && !north) {
+                    labels[idx] = nextLabel;
+                    parent[nextLabel] = nextLabel;
+                    nextLabel++;
+                } else if (west && !north) {
+                    labels[idx] = west;
+                } else if (!west && north) {
+                    labels[idx] = north;
+                } else {
+                    labels[idx] = west;
+                    union(west, north);
+                }
             }
-        });
+        }
 
-        // Extract separated character snapboxes from eroded map (padded by 1px to restore eroded border)
+        const boxMap = {};
+        for (let y = 0; y < h; y++) {
+            const rowOffset = y * w;
+            for (let x = 0; x < w; x++) {
+                const idx = rowOffset + x;
+                const label = labels[idx];
+                if (!label) continue;
+                const root = find(label);
+
+                let b = boxMap[root];
+                if (!b) {
+                    b = boxMap[root] = { x0: x, y0: y, x1: x, y1: y, count: 0 };
+                }
+                if (x < b.x0) b.x0 = x;
+                if (x > b.x1) b.x1 = x;
+                if (y < b.y0) b.y0 = y;
+                if (y > b.y1) b.y1 = y;
+                b.count++;
+            }
+        }
+        return Object.values(boxMap);
+    }
+
+    // 1. CCL Layout Component Extraction
+    function computeLayoutComponents(rawBinaryMap, erodedBinaryMap, includeShapes) {
+        const layoutShapes = [];
+
+        if (includeShapes) {
+            const rawBoxes = runCCL(rawBinaryMap);
+            rawBoxes.forEach(b => {
+                const boxW = b.x1 - b.x0;
+                const boxH = b.y1 - b.y0;
+                const aspect = boxW / (boxH || 1);
+
+                if ((boxH <= 3 && boxW > 30) || (boxW <= 3 && boxH > 30)) {
+                    layoutShapes.push({ type: 'line', ...b });
+                } else if (b.count > 10 && boxW > 40 && boxH > 40 && (aspect > 3 || aspect < 0.3 || (boxW < w * 0.9 && boxH < h * 0.9))) {
+                    layoutShapes.push({ type: 'container', ...b });
+                }
+            });
+        }
+
         const erodedBoxes = runCCL(erodedBinaryMap);
         const textMatchedBoxes = [];
         erodedBoxes.forEach(b => {
@@ -11448,7 +11464,7 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
             const boxH = padded.y1 - padded.y0;
             const aspect = boxW / (boxH || 1);
 
-            if (padded.count > 3 && boxH >= 3 && boxH <= 300 && aspect > 0.05 && aspect < 100) {
+            if (padded.count > 2 && boxH >= 3 && boxH <= 300 && aspect > 0.05 && aspect < 100) {
                 textMatchedBoxes.push(padded);
             }
         });
@@ -11479,8 +11495,8 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
         return count === 0 ? "#000000" : `rgb(${Math.round(rSum / count)},${Math.round(gSum / count)},${Math.round(bSum / count)})`;
     }
 
-    // Bounding Box Matcher
-    function getMatchedBox(itemBbox, cclBoxes) {
+    // Bounding Box Matcher clamped to line bbox to prevent oversized font boxes
+    function getMatchedBox(itemBbox, cclBoxes, lineBbox = null) {
         let bestMatch = null, maxOverlap = 0;
         const itemArea = Math.max(1, (itemBbox.x1 - itemBbox.x0) * (itemBbox.y1 - itemBbox.y0));
 
@@ -11499,19 +11515,34 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
             }
         }
 
-        if (bestMatch && (maxOverlap / itemArea > 0.2)) {
-            return {
+        let merged = itemBbox;
+        if (bestMatch && (maxOverlap / itemArea > 0.25)) {
+            merged = {
                 x0: Math.min(itemBbox.x0, bestMatch.x0),
                 y0: Math.min(itemBbox.y0, bestMatch.y0),
                 x1: Math.max(itemBbox.x1, bestMatch.x1),
                 y1: Math.max(itemBbox.y1, bestMatch.y1)
             };
         }
-        return itemBbox;
+
+        if (lineBbox) {
+            const lineH = Math.max(2, lineBbox.y1 - lineBbox.y0);
+            const maxAllowedH = lineH * 1.15;
+            if ((merged.y1 - merged.y0) > maxAllowedH) {
+                merged = {
+                    ...merged,
+                    y0: Math.max(merged.y0, lineBbox.y0 - 2),
+                    y1: Math.min(merged.y1, lineBbox.y1 + 2)
+                };
+            }
+        }
+
+        return merged;
     }
 
-    // Build Binary Maps (Raw for lines/shapes, Eroded for crisp text detection)
-    const rawBinaryMap = new Uint8Array(w * h);
+    // Build Binary Maps
+    const includeShapes = mode !== 'text-only';
+    const rawBinaryMap = includeShapes ? new Uint8Array(w * h) : null;
     const ocrBinaryMap = new Uint8Array(w * h);
 
     for (let i = 0, len = data.length; i < len; i += 4) {
@@ -11519,29 +11550,44 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
         const r = data[i], g = data[i + 1], b = data[i + 2];
         const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-        rawBinaryMap[pIdx] = (lum < 240 && !(r > 240 && g > 240 && b > 240)) ? 1 : 0;
-        ocrBinaryMap[pIdx] = lum < 140 ? 1 : 0;
+        if (rawBinaryMap) {
+            rawBinaryMap[pIdx] = (lum < 240 && !(r > 240 && g > 240 && b > 240)) ? 1 : 0;
+        }
+        ocrBinaryMap[pIdx] = lum < lumaThreshold ? 1 : 0;
     }
 
-    // Apply 1 pass of 3x3 morphological erosion to separate touching glyphs & strip pixel noise
-    const erodedOcrMap = erodeBinaryMap(ocrBinaryMap, w, h, 1);
+    // 4-neighbor cross erosion on native resolution for CCL & base OCR map
+    const erodedOcrMap = erodeBinaryCross(ocrBinaryMap, w, h, erodeIterations);
 
-    // Render Eroded Binary Map onto OCR Canvas
-    const binarizedCanvas = document.createElement('canvas');
-    binarizedCanvas.width = w;
-    binarizedCanvas.height = h;
-    const bCtx = binarizedCanvas.getContext('2d');
-    const bImgData = bCtx.createImageData(w, h);
+    // Native binarized canvas
+    const baseOcrCanvas = document.createElement('canvas');
+    baseOcrCanvas.width = w;
+    baseOcrCanvas.height = h;
+    const baseCtx = baseOcrCanvas.getContext('2d');
+    const bImgData = baseCtx.createImageData(w, h);
 
     for (let pIdx = 0; pIdx < w * h; pIdx++) {
         const i = pIdx * 4;
-        const v = erodedOcrMap[pIdx] ? 0 : 255; // Foreground = black (0), Background = white (255)
+        const v = erodedOcrMap[pIdx] ? 0 : 255;
         bImgData.data[i] = bImgData.data[i + 1] = bImgData.data[i + 2] = v;
         bImgData.data[i + 3] = 255;
     }
-    bCtx.putImageData(bImgData, 0, 0);
+    baseCtx.putImageData(bImgData, 0, 0);
 
-    const { textMatchedBoxes, layoutShapes } = computeLayoutComponents(rawBinaryMap, erodedOcrMap);
+    // Optional pre-OCR upscaling so small text has clearer glyph detail for Tesseract
+    const safeOcrScale = Math.max(1, Math.min(3, ocrScale));
+    let ocrInputCanvas = baseOcrCanvas;
+    if (safeOcrScale !== 1) {
+        ocrInputCanvas = document.createElement('canvas');
+        ocrInputCanvas.width = Math.round(w * safeOcrScale);
+        ocrInputCanvas.height = Math.round(h * safeOcrScale);
+        const upCtx = ocrInputCanvas.getContext('2d');
+        upCtx.imageSmoothingEnabled = true;
+        upCtx.imageSmoothingQuality = 'high';
+        upCtx.drawImage(baseOcrCanvas, 0, 0, ocrInputCanvas.width, ocrInputCanvas.height);
+    }
+
+    const { textMatchedBoxes, layoutShapes } = computeLayoutComponents(rawBinaryMap, erodedOcrMap, includeShapes);
 
     if (typeof OCRPool === 'undefined' || typeof OCRPool.getWorker !== 'function') {
         throw new Error("OCRPool is not defined or initialized in the global scope.");
@@ -11550,7 +11596,7 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
     const worker = await OCRPool.getWorker();
     let ocrResult;
     try {
-        ocrResult = await worker.recognize(binarizedCanvas);
+        ocrResult = await worker.recognize(ocrInputCanvas);
     } finally {
         if (typeof OCRPool.releaseWorker === 'function') {
             OCRPool.releaseWorker(worker);
@@ -11560,6 +11606,17 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
     if (!ocrResult || !ocrResult.data) {
         throw new Error("OCR recognition failed to return valid data.");
     }
+
+    // Helper to map OCR coordinates back to native canvas coordinates
+    const mapBbox = (bbox) => {
+        if (!bbox || safeOcrScale === 1) return bbox;
+        return {
+            x0: bbox.x0 / safeOcrScale,
+            y0: bbox.y0 / safeOcrScale,
+            x1: bbox.x1 / safeOcrScale,
+            y1: bbox.y1 / safeOcrScale
+        };
+    };
 
     // 2. Build A4 SVG Node
     const svgEl = document.createElementNS(SVG_NS, "svg");
@@ -11608,7 +11665,6 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
 
     // 4. Hierarchical Traversal: Blocks -> Paragraphs -> Lines -> Words
     const blocks = ocrResult.data.blocks || [];
-    const minConfidence = 40;
 
     blocks.forEach(blockItem => {
         if (!blockItem.paragraphs) return;
@@ -11618,14 +11674,18 @@ async function convertCanvasToSVGLayout(mode = 'complete-layout', sampleColors =
 
             paraItem.lines.forEach(lineItem => {
                 if (!lineItem.words) return;
+                const mappedLineBbox = mapBbox(lineItem.bbox);
 
                 lineItem.words.forEach(wordItem => {
                     const cleanText = fixText(wordItem.text);
                     if (wordItem.confidence < minConfidence || !cleanText) return;
 
-                    const bbox = textMatchedBoxes.length > 0 ? getMatchedBox(wordItem.bbox, textMatchedBoxes) : wordItem.bbox;
-                    const boxH = Math.max(2, bbox.y1 - bbox.y0);
+                    const mappedWordBbox = mapBbox(wordItem.bbox);
+                    const bbox = textMatchedBoxes.length > 0
+                        ? getMatchedBox(mappedWordBbox, textMatchedBoxes, mappedLineBbox)
+                        : mappedWordBbox;
 
+                    const boxH = Math.max(2, bbox.y1 - bbox.y0);
                     const fontSize = Math.min(Math.max(boxH * 0.75, 6), 120);
                     const textColor = sampleColors ? sampleColor(bbox) : "#000000";
 
