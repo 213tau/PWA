@@ -11278,9 +11278,9 @@ async function convertCanvasToSVGLayout(
     options = {}
 ) {
     const {
-        minConfidence = 40,
+        minConfidence = 0,
         luminanceThreshold = 240,
-        ocrThreshold = 140,
+        ocrThreshold = null, // null = pass alpha-composited image directly to OCR without hard thresholding
         clearContainer = false,
         canvasId = 'canvas',
         containerShapeMinAreaRatio = 0.015,
@@ -11343,7 +11343,7 @@ async function convertCanvasToSVGLayout(
         if (!str) return '';
         const cleaned = str.replace(/\s+/g, ' ').trim();
         if (!cleaned) return '';
-        if (cleaned.length === 1 && !/[a-zA-Z0-9]/.test(cleaned)) return '';
+        if (cleaned.length === 1 && !/[\p{L}\p{N}]/u.test(cleaned)) return '';
         return cleaned;
     };
 
@@ -11383,7 +11383,6 @@ async function convertCanvasToSVGLayout(
             }
         };
 
-        // 4-connectivity pass
         for (let y = 0; y < h; y++) {
             const rowOffset = y * w;
             for (let x = 0; x < w; x++) {
@@ -11408,7 +11407,6 @@ async function convertCanvasToSVGLayout(
             }
         }
 
-        // Flatten union-find array once
         for (let i = 1; i < parent.length; i++) {
             parent[i] = find(i);
         }
@@ -11457,7 +11455,7 @@ async function convertCanvasToSVGLayout(
                 fillRatio < 0.75
             ) {
                 layoutShapes.push({ type: 'container', ...b, boxW, boxH });
-            } else if (b.count > 4 && boxH >= 4 && boxH <= 300 && aspect > 0.05 && aspect < 100) {
+            } else if (b.count > 2 && boxH >= 3 && boxH <= 300 && aspect > 0.02 && aspect < 200) {
                 textMatchedBoxes.push({ ...b, boxW, boxH });
             }
         }
@@ -11481,7 +11479,7 @@ async function convertCanvasToSVGLayout(
                 const [r, g, b] = getEffectiveRGB(i);
                 const lum = getLuminance(r, g, b);
 
-                if (lum < 215) {
+                if (lum < 235) {
                     fallbackRSum += r;
                     fallbackGSum += g;
                     fallbackBSum += b;
@@ -11491,8 +11489,7 @@ async function convertCanvasToSVGLayout(
                     const minC = Math.min(r, g, b);
                     const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
 
-                    // Prefer saturated pixels or dark ink pixels over anti-aliased edge halos
-                    if (sat > 0.25 || lum < 110) {
+                    if (sat > 0.25 || lum < 120) {
                         coreRSum += r;
                         coreGSum += g;
                         coreBSum += b;
@@ -11524,9 +11521,6 @@ async function convertCanvasToSVGLayout(
         const itemArea = itemW * itemH;
 
         for (const box of cclBoxes) {
-            // Avoid stretching a single word across an abnormally wide multi-word box
-            if (box.boxW > itemW * 2.5) continue;
-
             const interX0 = Math.max(ix0, box.x0);
             const interY0 = Math.max(iy0, box.y0);
             const interX1 = Math.min(ix1, box.x1);
@@ -11541,11 +11535,19 @@ async function convertCanvasToSVGLayout(
             }
         }
 
-        if (bestMatch && maxOverlap / itemArea >= 0.25) {
+        // Only expand vertically or slightly horizontally; avoid pulling in distant multi-word spans
+        if (bestMatch && maxOverlap / itemArea > 0.15) {
+            const expandedX0 = bestMatch.x0 < ix0 && (ix0 - bestMatch.x0) < itemW * 0.5
+                ? bestMatch.x0
+                : ix0;
+            const expandedX1 = bestMatch.x1 > ix1 && (bestMatch.x1 - ix1) < itemW * 0.5
+                ? bestMatch.x1
+                : ix1;
+
             return {
-                x0: Math.min(ix0, bestMatch.x0),
+                x0: expandedX0,
                 y0: Math.min(iy0, bestMatch.y0),
-                x1: Math.max(ix1, bestMatch.x1),
+                x1: expandedX1,
                 y1: Math.max(iy1, bestMatch.y1),
             };
         }
@@ -11564,28 +11566,34 @@ async function convertCanvasToSVGLayout(
             throw new Error("OCRPool is not defined or initialized in the global scope.");
         }
 
-        const binarizedCanvas = document.createElement('canvas');
-        binarizedCanvas.width = w;
-        binarizedCanvas.height = h;
-        const bCtx = binarizedCanvas.getContext('2d');
-        if (!bCtx) {
-            throw new Error("Failed to create 2D context for binarized OCR canvas.");
+        const ocrCanvas = document.createElement('canvas');
+        ocrCanvas.width = w;
+        ocrCanvas.height = h;
+        const oCtx = ocrCanvas.getContext('2d');
+        if (!oCtx) {
+            throw new Error("Failed to create 2D context for OCR canvas.");
         }
 
-        const bImgData = bCtx.createImageData(w, h);
+        const oImgData = oCtx.createImageData(w, h);
         for (let i = 0; i < data.length; i += 4) {
             const [r, g, b] = getEffectiveRGB(i);
-            const v = getLuminance(r, g, b) < ocrThreshold ? 0 : 255;
-            bImgData.data[i] = v;
-            bImgData.data[i + 1] = v;
-            bImgData.data[i + 2] = v;
-            bImgData.data[i + 3] = 255;
+            if (typeof ocrThreshold === 'number') {
+                const v = getLuminance(r, g, b) < ocrThreshold ? 0 : 255;
+                oImgData.data[i] = v;
+                oImgData.data[i + 1] = v;
+                oImgData.data[i + 2] = v;
+            } else {
+                oImgData.data[i] = r;
+                oImgData.data[i + 1] = g;
+                oImgData.data[i + 2] = b;
+            }
+            oImgData.data[i + 3] = 255;
         }
-        bCtx.putImageData(bImgData, 0, 0);
+        oCtx.putImageData(oImgData, 0, 0);
 
         const worker = await OCRPool.getWorker();
         try {
-            ocrResult = await worker.recognize(binarizedCanvas);
+            ocrResult = await worker.recognize(ocrCanvas);
         } finally {
             if (typeof OCRPool.releaseWorker === 'function') {
                 OCRPool.releaseWorker(worker);
@@ -11677,20 +11685,15 @@ async function convertCanvasToSVGLayout(
 
                     for (const wordItem of lineItem.words) {
                         const cleanText = fixText(wordItem.text);
-                        if (wordItem.confidence < minConfidence || !cleanText) continue;
+                        const conf = typeof wordItem.confidence === 'number' ? wordItem.confidence : 100;
+                        if (conf < minConfidence || !cleanText) continue;
 
                         const bbox = textMatchedBoxes.length > 0
                             ? getMatchedBox(wordItem.bbox, textMatchedBoxes)
                             : wordItem.bbox;
 
-                        const boxW = Math.max(1, bbox.x1 - bbox.x0);
                         const boxH = Math.max(2, bbox.y1 - bbox.y0);
-
-                        // Estimate max font size that fits both height and approximate character width
-                        const avgCharWidthFactor = 0.55;
-                        const maxFontByWidth = boxW / Math.max(1, cleanText.length * avgCharWidthFactor);
-                        const fontSize = Math.min(Math.max(Math.min(boxH * 0.78, maxFontByWidth), 6), 120);
-
+                        const fontSize = Math.min(Math.max(boxH * 0.78, 6), 120);
                         const textColor = sampleColors ? sampleColor(bbox) : "#000000";
 
                         const svgText = document.createElementNS(SVG_NS, "text");
