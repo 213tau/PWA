@@ -4044,17 +4044,17 @@ images.forEach(function (e, index) {
       const pdfBytes = await pdfDoc.save();
 
       // Get the input value
-      let pdfName = document.querySelector("#output").value.trim();
+      let pdfName = document.querySelector("#output").value.trim() || '';
 
       if (!pdfName) {
         // If the input is empty, use the current date and time as filename
         const now = new Date();
         const formattedDate = now.toISOString().replace(/[:.]/g, '-'); // Remove characters not safe for filenames
         pdfName = `PDF_${formattedDate}`;
+      } else {
+        // Ensure the file name ends with ".pdf"
+        const fileName = pdfName.endsWith('.pdf') ? pdfName : `${pdfName}.pdf`;
       }
-
-      // Ensure the file name ends with ".pdf"
-      const fileName = pdfName.endsWith('.pdf') ? pdfName : `${pdfName}.pdf`;
 
       // Create and download the PDF
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
