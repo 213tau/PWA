@@ -11278,29 +11278,23 @@ async function convertCanvasToSVGLayout(
     options = {}
 ) {
     const {
-        minConfidence = 0,
+        minConfidence = 40,
         luminanceThreshold = 240,
-        ocrThreshold = null, // null = pass alpha-composited image directly to OCR without hard thresholding
+        ocrThreshold = 140,
         clearContainer = false,
-        canvasId = 'canvas',
-        containerShapeMinAreaRatio = 0.015,
-        containerShapeMaxAreaRatio = 0.75,
     } = options;
 
     const validModes = new Set(['complete-layout', 'text-only', 'shapes-only']);
     const activeMode = validModes.has(mode) ? mode : 'complete-layout';
 
-    const sourceCanvas = typeof canvasId === 'string'
-        ? document.getElementById(canvasId)
-        : canvasId;
-
-    if (!sourceCanvas || !(sourceCanvas instanceof HTMLCanvasElement)) {
-        throw new Error(`Valid canvas element not found (target: "${canvasId}").`);
+    const sourceCanvas = document.getElementById('canvas');
+    if (!sourceCanvas) {
+        throw new Error("Canvas element with ID 'canvas' not found.");
     }
 
     const w = sourceCanvas.width;
     const h = sourceCanvas.height;
-    if (w <= 0 || h <= 0) {
+    if (w === 0 || h === 0) {
         throw new Error("Canvas has invalid dimensions (width or height is 0).");
     }
 
@@ -11325,16 +11319,14 @@ async function convertCanvasToSVGLayout(
     }
     const data = mainImgData.data;
 
+    // Composite alpha over white so transparent canvas pixels aren't treated as black
     const getEffectiveRGB = (pixelIndex) => {
         const alpha = data[pixelIndex + 3] / 255;
         if (alpha <= 0.02) return [255, 255, 255];
-        if (alpha >= 0.99) return [data[pixelIndex], data[pixelIndex + 1], data[pixelIndex + 2]];
-        const inv = 1 - alpha;
-        return [
-            Math.round(data[pixelIndex] * alpha + 255 * inv),
-            Math.round(data[pixelIndex + 1] * alpha + 255 * inv),
-            Math.round(data[pixelIndex + 2] * alpha + 255 * inv),
-        ];
+        const r = Math.round(data[pixelIndex] * alpha + 255 * (1 - alpha));
+        const g = Math.round(data[pixelIndex + 1] * alpha + 255 * (1 - alpha));
+        const b = Math.round(data[pixelIndex + 2] * alpha + 255 * (1 - alpha));
+        return [r, g, b];
     };
 
     const getLuminance = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -11343,10 +11335,12 @@ async function convertCanvasToSVGLayout(
         if (!str) return '';
         const cleaned = str.replace(/\s+/g, ' ').trim();
         if (!cleaned) return '';
-        if (cleaned.length === 1 && !/[\p{L}\p{N}]/u.test(cleaned)) return '';
+        // Drop isolated single punctuation/symbol noise artifacts
+        if (cleaned.length === 1 && !/[a-zA-Z0-9]/.test(cleaned)) return '';
         return cleaned;
     };
 
+    // 1. Connected-Component Labeling (CCL) for layout shapes & text snapboxes
     function computeLayoutComponents() {
         const totalPixels = w * h;
         const binaryMap = new Uint8Array(totalPixels);
@@ -11354,8 +11348,7 @@ async function convertCanvasToSVGLayout(
         for (let i = 0, p = 0; i < data.length; i += 4, p++) {
             const [r, g, b] = getEffectiveRGB(i);
             const lum = getLuminance(r, g, b);
-            const isNearWhite = r > 245 && g > 245 && b > 245;
-            binaryMap[p] = lum < luminanceThreshold && !isNearWhite ? 1 : 0;
+            binaryMap[p] = lum < luminanceThreshold && !(r > 240 && g > 240 && b > 240) ? 1 : 0;
         }
 
         const labels = new Int32Array(totalPixels);
@@ -11377,10 +11370,7 @@ async function convertCanvasToSVGLayout(
         const union = (i, j) => {
             const rootI = find(i);
             const rootJ = find(j);
-            if (rootI !== rootJ) {
-                if (rootI < rootJ) parent[rootJ] = rootI;
-                else parent[rootI] = rootJ;
-            }
+            if (rootI !== rootJ) parent[rootJ] = rootI;
         };
 
         for (let y = 0; y < h; y++) {
@@ -11407,10 +11397,6 @@ async function convertCanvasToSVGLayout(
             }
         }
 
-        for (let i = 1; i < parent.length; i++) {
-            parent[i] = find(i);
-        }
-
         const boxMap = new Map();
         for (let y = 0; y < h; y++) {
             const rowOffset = y * w;
@@ -11418,7 +11404,7 @@ async function convertCanvasToSVGLayout(
                 const idx = rowOffset + x;
                 const rawLabel = labels[idx];
                 if (!rawLabel) continue;
-                const root = parent[rawLabel];
+                const root = find(rawLabel);
 
                 let box = boxMap.get(root);
                 if (!box) {
@@ -11435,96 +11421,72 @@ async function convertCanvasToSVGLayout(
 
         const textMatchedBoxes = [];
         const layoutShapes = [];
-        const canvasArea = w * h;
 
         for (const b of boxMap.values()) {
             const boxW = b.x1 - b.x0 + 1;
             const boxH = b.y1 - b.y0 + 1;
-            const boxArea = boxW * boxH;
             const aspect = boxW / Math.max(1, boxH);
-            const fillRatio = b.count / Math.max(1, boxArea);
 
             if ((boxH <= 3 && boxW > 30) || (boxW <= 3 && boxH > 30)) {
                 layoutShapes.push({ type: 'line', ...b, boxW, boxH });
             } else if (
-                b.count > 25 &&
-                boxW > 45 &&
-                boxH > 45 &&
-                boxArea >= canvasArea * containerShapeMinAreaRatio &&
-                boxArea <= canvasArea * containerShapeMaxAreaRatio &&
-                fillRatio < 0.75
+                b.count > 10 &&
+                boxW > 40 &&
+                boxH > 40 &&
+                (aspect > 3 || aspect < 0.3 || (boxW < w * 0.9 && boxH < h * 0.9))
             ) {
                 layoutShapes.push({ type: 'container', ...b, boxW, boxH });
-            } else if (b.count > 2 && boxH >= 3 && boxH <= 300 && aspect > 0.02 && aspect < 200) {
-                textMatchedBoxes.push({ ...b, boxW, boxH });
+            } else if (b.count > 5 && boxH >= 3 && boxH <= 300 && aspect > 0.05 && aspect < 100) {
+                textMatchedBoxes.push(b);
             }
         }
 
         return { textMatchedBoxes, layoutShapes };
     }
 
+    // Sample non-background color inside a bounding box
     function sampleColor(bbox) {
         const bx0 = Math.max(0, Math.floor(bbox.x0));
         const by0 = Math.max(0, Math.floor(bbox.y0));
         const bx1 = Math.min(w - 1, Math.ceil(bbox.x1));
         const by1 = Math.min(h - 1, Math.ceil(bbox.y1));
 
-        let coreRSum = 0, coreGSum = 0, coreBSum = 0, coreCount = 0;
-        let fallbackRSum = 0, fallbackGSum = 0, fallbackBSum = 0, fallbackCount = 0;
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let count = 0;
 
         for (let y = by0; y <= by1; y++) {
             const rowOffset = y * w;
             for (let x = bx0; x <= bx1; x++) {
                 const i = (rowOffset + x) * 4;
                 const [r, g, b] = getEffectiveRGB(i);
-                const lum = getLuminance(r, g, b);
-
-                if (lum < 235) {
-                    fallbackRSum += r;
-                    fallbackGSum += g;
-                    fallbackBSum += b;
-                    fallbackCount++;
-
-                    const maxC = Math.max(r, g, b);
-                    const minC = Math.min(r, g, b);
-                    const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
-
-                    if (sat > 0.25 || lum < 120) {
-                        coreRSum += r;
-                        coreGSum += g;
-                        coreBSum += b;
-                        coreCount++;
-                    }
+                if (getLuminance(r, g, b) < 220) {
+                    rSum += r;
+                    gSum += g;
+                    bSum += b;
+                    count++;
                 }
             }
         }
 
-        if (coreCount > 0) {
-            return `rgb(${Math.round(coreRSum / coreCount)}, ${Math.round(coreGSum / coreCount)}, ${Math.round(coreBSum / coreCount)})`;
-        }
-        if (fallbackCount > 0) {
-            return `rgb(${Math.round(fallbackRSum / fallbackCount)}, ${Math.round(fallbackGSum / fallbackCount)}, ${Math.round(fallbackBSum / fallbackCount)})`;
-        }
-        return "#000000";
+        if (count === 0) return "#000000";
+        return `rgb(${Math.round(rSum / count)}, ${Math.round(gSum / count)}, ${Math.round(bSum / count)})`;
     }
 
+    // Expand OCR word box if it overlaps substantially with a CCL text box
     function getMatchedBox(itemBbox, cclBoxes) {
         let bestMatch = null;
         let maxOverlap = 0;
-
-        const ix0 = itemBbox.x0;
-        const iy0 = itemBbox.y0;
-        const ix1 = itemBbox.x1;
-        const iy1 = itemBbox.y1;
-        const itemW = Math.max(1, ix1 - ix0);
-        const itemH = Math.max(1, iy1 - iy0);
+        const itemW = Math.max(1, itemBbox.x1 - itemBbox.x0);
+        const itemH = Math.max(1, itemBbox.y1 - itemBbox.y0);
         const itemArea = itemW * itemH;
 
         for (const box of cclBoxes) {
-            const interX0 = Math.max(ix0, box.x0);
-            const interY0 = Math.max(iy0, box.y0);
-            const interX1 = Math.min(ix1, box.x1);
-            const interY1 = Math.min(iy1, box.y1);
+            const interX0 = Math.max(itemBbox.x0, box.x0);
+            const interY0 = Math.max(itemBbox.y0, box.y0);
+            const interX1 = Math.min(itemBbox.x1, box.x1);
+            const interY1 = Math.min(itemBbox.y1, box.y1);
 
             if (interX1 > interX0 && interY1 > interY0) {
                 const overlap = (interX1 - interX0) * (interY1 - interY0);
@@ -11535,24 +11497,15 @@ async function convertCanvasToSVGLayout(
             }
         }
 
-        // Only expand vertically or slightly horizontally; avoid pulling in distant multi-word spans
-        if (bestMatch && maxOverlap / itemArea > 0.15) {
-            const expandedX0 = bestMatch.x0 < ix0 && (ix0 - bestMatch.x0) < itemW * 0.5
-                ? bestMatch.x0
-                : ix0;
-            const expandedX1 = bestMatch.x1 > ix1 && (bestMatch.x1 - ix1) < itemW * 0.5
-                ? bestMatch.x1
-                : ix1;
-
+        if (bestMatch && maxOverlap / itemArea > 0.2) {
             return {
-                x0: expandedX0,
-                y0: Math.min(iy0, bestMatch.y0),
-                x1: expandedX1,
-                y1: Math.max(iy1, bestMatch.y1),
+                x0: Math.min(itemBbox.x0, bestMatch.x0),
+                y0: Math.min(itemBbox.y0, bestMatch.y0),
+                x1: Math.max(itemBbox.x1, bestMatch.x1),
+                y1: Math.max(itemBbox.y1, bestMatch.y1),
             };
         }
-
-        return { x0: ix0, y0: iy0, x1: ix1, y1: iy1 };
+        return itemBbox;
     }
 
     const includeShapes = activeMode === 'complete-layout' || activeMode === 'shapes-only';
@@ -11566,34 +11519,28 @@ async function convertCanvasToSVGLayout(
             throw new Error("OCRPool is not defined or initialized in the global scope.");
         }
 
-        const ocrCanvas = document.createElement('canvas');
-        ocrCanvas.width = w;
-        ocrCanvas.height = h;
-        const oCtx = ocrCanvas.getContext('2d');
-        if (!oCtx) {
-            throw new Error("Failed to create 2D context for OCR canvas.");
+        const binarizedCanvas = document.createElement('canvas');
+        binarizedCanvas.width = w;
+        binarizedCanvas.height = h;
+        const bCtx = binarizedCanvas.getContext('2d');
+        if (!bCtx) {
+            throw new Error("Failed to create 2D context for binarized OCR canvas.");
         }
 
-        const oImgData = oCtx.createImageData(w, h);
+        const bImgData = bCtx.createImageData(w, h);
         for (let i = 0; i < data.length; i += 4) {
             const [r, g, b] = getEffectiveRGB(i);
-            if (typeof ocrThreshold === 'number') {
-                const v = getLuminance(r, g, b) < ocrThreshold ? 0 : 255;
-                oImgData.data[i] = v;
-                oImgData.data[i + 1] = v;
-                oImgData.data[i + 2] = v;
-            } else {
-                oImgData.data[i] = r;
-                oImgData.data[i + 1] = g;
-                oImgData.data[i + 2] = b;
-            }
-            oImgData.data[i + 3] = 255;
+            const v = getLuminance(r, g, b) < ocrThreshold ? 0 : 255;
+            bImgData.data[i] = v;
+            bImgData.data[i + 1] = v;
+            bImgData.data[i + 2] = v;
+            bImgData.data[i + 3] = 255;
         }
-        oCtx.putImageData(oImgData, 0, 0);
+        bCtx.putImageData(bImgData, 0, 0);
 
         const worker = await OCRPool.getWorker();
         try {
-            ocrResult = await worker.recognize(ocrCanvas);
+            ocrResult = await worker.recognize(binarizedCanvas);
         } finally {
             if (typeof OCRPool.releaseWorker === 'function') {
                 OCRPool.releaseWorker(worker);
@@ -11605,6 +11552,7 @@ async function convertCanvasToSVGLayout(
         }
     }
 
+    // 2. Build A4 SVG Node
     const svgEl = document.createElementNS(SVG_NS, "svg");
     svgEl.setAttribute("xmlns", SVG_NS);
     svgEl.setAttribute("viewBox", `0 0 ${A4_WIDTH_PX} ${A4_HEIGHT_PX}`);
@@ -11624,6 +11572,7 @@ async function convertCanvasToSVGLayout(
 
     const fragment = document.createDocumentFragment();
 
+    // 3. Render Layout Shapes
     if (includeShapes) {
         const shapesGroup = document.createElementNS(SVG_NS, "g");
         shapesGroup.setAttribute("class", "layout-shapes");
@@ -11670,6 +11619,7 @@ async function convertCanvasToSVGLayout(
         fragment.appendChild(shapesGroup);
     }
 
+    // 4. Render OCR Text
     if (includeText && ocrResult?.data?.blocks) {
         const textGroup = document.createElementNS(SVG_NS, "g");
         textGroup.setAttribute("class", "layout-text");
@@ -11685,21 +11635,20 @@ async function convertCanvasToSVGLayout(
 
                     for (const wordItem of lineItem.words) {
                         const cleanText = fixText(wordItem.text);
-                        const conf = typeof wordItem.confidence === 'number' ? wordItem.confidence : 100;
-                        if (conf < minConfidence || !cleanText) continue;
+                        if (wordItem.confidence < minConfidence || !cleanText) continue;
 
                         const bbox = textMatchedBoxes.length > 0
                             ? getMatchedBox(wordItem.bbox, textMatchedBoxes)
                             : wordItem.bbox;
 
                         const boxH = Math.max(2, bbox.y1 - bbox.y0);
-                        const fontSize = Math.min(Math.max(boxH * 0.78, 6), 120);
+                        const fontSize = Math.min(Math.max(boxH * 0.75, 6), 120);
                         const textColor = sampleColors ? sampleColor(bbox) : "#000000";
 
                         const svgText = document.createElementNS(SVG_NS, "text");
                         svgText.setAttribute("x", String(bbox.x0));
-                        svgText.setAttribute("y", String(bbox.y1 - boxH * 0.16));
-                        svgText.setAttribute("font-size", `${fontSize.toFixed(2)}px`);
+                        svgText.setAttribute("y", String(bbox.y1 - boxH * 0.15));
+                        svgText.setAttribute("font-size", `${fontSize}px`);
                         svgText.setAttribute("font-family", "Arial, sans-serif");
                         svgText.setAttribute("fill", textColor);
                         svgText.setAttribute("xml:space", "preserve");
@@ -11716,6 +11665,7 @@ async function convertCanvasToSVGLayout(
 
     pageGroup.appendChild(fragment);
 
+    // 5. Mount into target container
     let container = null;
     if (targetContainer) {
         container = typeof targetContainer === 'string'
