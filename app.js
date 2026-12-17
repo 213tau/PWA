@@ -4872,12 +4872,30 @@ images.forEach(function (e, index) {
       startCamera();
     });
 
-    document.querySelector('#idcardsgenerate').addEventListener('click', function () {
+    function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
 
   const numCards = parseInt(prompt('How many ID cards should get the image? (1–3)'), 10);
   const maxCount = Number.isNaN(numCards) ? 0 : Math.max(0, Math.min(3, numCards));
+
+  let base64Url = null;
+  if (maxCount > 0 && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
+    try {
+      base64Url = await readFileAsDataURL(fileListPdf[0].file);
+    } catch (err) {
+      console.error('Failed to read image as Base64:', err);
+    }
+  }
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const svgWidth = 794;
@@ -4929,12 +4947,11 @@ images.forEach(function (e, index) {
     const group = document.createElementNS(svgNS, 'g');
     group.setAttribute('transform', `rotate(90 ${cx} ${cy})`);
 
-    if (i < maxCount && fileListPdf && fileListPdf[0]?.file) {
+    if (i < maxCount && base64Url) {
       const imageEl = document.createElementNS(svgNS, 'image');
-      const imgUrl = URL.createObjectURL(fileListPdf[0].file);
 
-      imageEl.setAttribute('href', imgUrl);
-      imageEl.setAttributeNS('http://www.w3.org/1999/xlink', 'href', imgUrl);
+      imageEl.setAttribute('href', base64Url);
+      imageEl.setAttributeNS('http://www.w3.org/1999/xlink', 'href', base64Url);
       imageEl.setAttribute('x', imgX);
       imageEl.setAttribute('y', imgY);
       imageEl.setAttribute('width', cardW);
