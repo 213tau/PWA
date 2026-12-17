@@ -4872,70 +4872,94 @@ images.forEach(function (e, index) {
       startCamera();
     });
 
-    document.querySelector('#idcardsgenerate').addEventListener("click", function () {
-      // Clone the table node
-      const clonedNode = document.querySelector('#array table').cloneNode(true);
-      // Set padding style
-      clonedNode.style.paddingTop = '0.1in';
-      clonedNode.style.margin = '0 auto';
-      clonedNode.style.borderSpacing = '45px 15px';
-      clonedNode.dir = "rtl"
-      // Append the cloned node
-      document.querySelector("#array").appendChild(clonedNode);
+    document.querySelector('#idcardsgenerate').addEventListener('click', function () {
+  const container = document.querySelector('#array');
+  container.innerHTML = '';
 
-      const imgSrc = URL.createObjectURL(fileListPdf[0].file);
-      const img = document.createElement("img");
-      img.src = imgSrc;
+  const numCards = parseInt(prompt('How many ID cards should get the image? (1–3)'), 10);
+  const maxCount = Number.isNaN(numCards) ? 0 : Math.max(0, Math.min(3, numCards));
 
-      // Ask the user how many <td> elements should receive the image
-      let numAppends = parseInt(prompt("How many <td> cells should get the image?"), 10);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svgWidth = 794;
+  const svgHeight = 1123;
 
-      // Select all <td> elements
-      const tdElements = document.querySelectorAll("table:nth-child(1) td");
+  // Unrotated card dimensions (3.4in x 2.2in at 96 DPI)
+  const cardW = 326.4;
+  const cardH = 211.2;
 
-      let count = 0;
-      tdElements.forEach((td, index) => {
-        if (count < numAppends && !td.querySelector("img")) {
-          td.appendChild(img.cloneNode(true));
+  // After 90-degree rotation, visual height is cardW (326.4px) and visual width is cardH (211.2px)
+  const rotatedW = cardH;
+  const rotatedH = cardW;
 
-          const chi = document.createElement("img");
-          chi.src = URL.createObjectURL(fileListPdf[1].file);
-          document.querySelectorAll("table:nth-child(2) td")[index].appendChild(chi);
+  // Equal vertical spacing across 4 gaps (top, 2 middle gaps, bottom)
+  const totalCardsHeight = 3 * rotatedH;
+  const gapY = (svgHeight - totalCardsHeight) / 4;
 
-          count++;
-        }
-      });
+  // Horizontally centered rotated card
+  const x = (svgWidth - rotatedW) / 2;
 
-      document.querySelectorAll("img").forEach(function (e) {
-        e.style.width = "3.4in";
-        e.style.height = "2.2in";
-      });
-      document.querySelector("table").style.margin = "0 auto";
-      document.querySelector("table").style.borderSpacing = "45px 15px";
-      document.querySelector("table").style.pageBreakAfter = "always";
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', svgWidth);
+  svg.setAttribute('height', svgHeight);
+  svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+  svg.style.display = 'block';
+  svg.style.margin = '0 auto';
+  svg.style.pageBreakAfter = 'always';
 
-      /*
-  
-      // Ask the user
-    const printType = confirm("Click OK for double-sided printing, or Cancel for single-sided printing.");
-  
-  if (printType) {
-    // Clone the table node
-    const clonedNode = document.querySelector('#array table').cloneNode(true);
-  
-    // Set padding style
-    clonedNode.style.paddingTop = '0.1in';
-  
-    // Append the cloned node
-    document.querySelector("#array").appendChild(clonedNode);
-    window.print();
-  } else{
-    window.print();
-    window.print();
+  // Optional A4 page outline for visual check
+  const pageBg = document.createElementNS(svgNS, 'rect');
+  pageBg.setAttribute('x', '0');
+  pageBg.setAttribute('y', '0');
+  pageBg.setAttribute('width', svgWidth);
+  pageBg.setAttribute('height', svgHeight);
+  pageBg.setAttribute('fill', '#ffffff');
+  svg.appendChild(pageBg);
+
+  for (let i = 0; i < 3; i++) {
+    const y = gapY + i * (rotatedH + gapY);
+
+    // Center of the rotated bounding box
+    const cx = x + rotatedW / 2;
+    const cy = y + rotatedH / 2;
+
+    // Position unrotated image centered on (cx, cy), then rotate 90 deg around (cx, cy)
+    const imgX = cx - cardW / 2;
+    const imgY = cy - cardH / 2;
+
+    const group = document.createElementNS(svgNS, 'g');
+    group.setAttribute('transform', `rotate(90 ${cx} ${cy})`);
+
+    if (i < maxCount && fileListPdf && fileListPdf[0]?.file) {
+      const imageEl = document.createElementNS(svgNS, 'image');
+      const imgUrl = URL.createObjectURL(fileListPdf[0].file);
+
+      imageEl.setAttribute('href', imgUrl);
+      imageEl.setAttributeNS('http://www.w3.org/1999/xlink', 'href', imgUrl);
+      imageEl.setAttribute('x', imgX);
+      imageEl.setAttribute('y', imgY);
+      imageEl.setAttribute('width', cardW);
+      imageEl.setAttribute('height', cardH);
+      imageEl.setAttribute('preserveAspectRatio', 'none');
+
+      group.appendChild(imageEl);
+    } else {
+      // Optional placeholder border for empty slots
+      const slot = document.createElementNS(svgNS, 'rect');
+      slot.setAttribute('x', imgX);
+      slot.setAttribute('y', imgY);
+      slot.setAttribute('width', cardW);
+      slot.setAttribute('height', cardH);
+      slot.setAttribute('fill', 'none');
+      slot.setAttribute('stroke', '#cccccc');
+      slot.setAttribute('stroke-dasharray', '6 4');
+      group.appendChild(slot);
+    }
+
+    svg.appendChild(group);
   }
-    */
 
-    })
+  container.appendChild(svg);
+});
 
     /*
     document.querySelector('#embedsvgimages').addEventListener("click", function(){
