@@ -1129,7 +1129,7 @@ images = [...images, ...nestedImages.flat().filter(Boolean)];
   canvas.oncontextmenu = handleMagicWandClick;
 
   // Manage image in printTools container
-  const container = document.querySelector("#printTools");
+  const container = document.querySelector(".app-controls");
   const imgId = `img-${currentImageIndex}`;
   img.id = imgId;
 
