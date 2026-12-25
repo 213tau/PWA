@@ -477,6 +477,7 @@ pre {
       <button class="tab" onclick="showTab('imageProcessing')">🖼️ Image</button>
       <button class="tab" onclick="showTab('svgTools')">🌐 SVG</button>
       <button class="tab" onclick="showTab('organizeData')" id=organize>🧠 Organize Data</button>            
+      <button class="tab" onclick="showTab('htmlsvghandler')">HTML/SVG Handler</button>            
       <button class="tab" onclick="showTab('dataManipulator')">📄 Data Manipulator</button>            
       <button class="tab" onclick="showTab('jszipTools')">JSzip Tools</button>
       <button class="tab" onclick="showTab('idCardTools')">🖨️ ID</button>
@@ -1106,6 +1107,16 @@ pre {
         <p><strong>Received:</strong> <span id="receivedText"></span></p>
         <button onclick="capturePhoto()" class="primary">📸 Capture Photo</button>
       </div>
+    </div>
+    <div class="tab-content" id="htmlsvghandler">    
+      <div id="dropzonehtml">Drag HTML here or paste into the box below</div>
+  <button id="pasteBtn" type="button">Read HTML from Clipboard</button>
+  <button id="fixFontBtn" type="button">Fix Font Name</button>
+  <button id="editableChildrenBtn" type="button">Make Children Editable</button>
+  <button id="copyBtn" type="button">Copy SVG output</button>
+  <button id="htmldownloadBtn" type="button">Download Editable HTML (SVG)</button>
+  <button id="downloadPureHtmlBtn" type="button">Download Pure Editable HTML</button>
+  <textarea id="outputsvg" placeholder="Wrapped <svg><foreignObject>...</foreignObject></svg> appears here"></textarea>
     </div>
   </main>
   </div>
@@ -5650,6 +5661,233 @@ document.getElementById('toggleAndroidLabels')?.addEventListener('click', () => 
   });
 })();
 </script>
+<script>
+    const dropzonehtml = document.getElementById('dropzonehtml');
+    const outputsvgsvg = document.getElementById('outputsvg');
+    const VOID_TAGS = new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
+
+    function toXhtmlFragment(rawHtml) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(rawHtml, 'text/html');
+      const container = doc.body || doc.documentElement;
+
+      function serializeNode(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return node.nodeValue
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return '';
+        const tag = node.tagName.toLowerCase();
+        const attrs = Array.from(node.attributes)
+          .map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`)
+          .join('');
+        if (VOID_TAGS.has(tag)) {
+          return `<${tag}${attrs} />`;
+        }
+        const children = Array.from(node.childNodes).map(serializeNode).join('');
+        return `<${tag}${attrs}>${children}</${tag}>`;
+      }
+
+      return Array.from(container.childNodes).map(serializeNode).join('').trim();
+    }
+
+    function wrapForeignObject(htmlInput, width = 794, height = 1123) {
+      const trimmed = htmlInput.trim();
+      if (!trimmed) return '';
+      // If user dragged/pasted plain text without tags, wrap in a <p> so XHTML stays valid
+      const hasTags = /<[a-z][\s\S]*>/i.test(trimmed);
+      const xhtmlInner = hasTags
+        ? toXhtmlFragment(trimmed)
+        : `<p>${trimmed.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`;
+
+      return [
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`,
+        `  <foreignObject x="0" y="0" width="${width}" height="${height}">`,
+        `    <div xmlns="http://www.w3.org/1999/xhtml">`,
+        `      ${xhtmlInner}`,
+        `    </div>`,
+        `  </foreignObject>`,
+        `</svg>`
+      ].join('\n');
+    }
+
+    function triggerDownload(htmlDoc, filename) {
+      const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function buildFontLoaderBlock(innerHtml) {
+      const needsJnn = /jameel[\s-]*noori[\s-]*nastaleeq/i.test(innerHtml);
+      if (!needsJnn) return { bar: '', style: '', script: '' };
+
+      const bar = [
+        `  <div id="fontLoaderBar" style="position:sticky;top:0;z-index:9999;background:#f6f8fa;border-bottom:1px solid #d0d7de;padding:10px 14px;display:flex;gap:10px;align-items:center;font-family:system-ui,sans-serif;font-size:14px;">`,
+        `    <span>Load <strong>Jameel Noori Nastaleeq</strong> (.ttf):</span>`,
+        `    <input id="jnnFileInput" type="file" accept=".ttf,font/ttf,application/x-font-ttf" />`,
+        `    <span id="jnnStatus" style="color:#57606a;">Not loaded yet</span>`,
+        `  </div>`
+      ].join('\n');
+
+      const style = [
+        `  <style id="jnnFontStyle"></style>`,
+        `  <style>@media print { #fontLoaderBar { display: none !important; } }</style>`
+      ].join('\n');
+
+      const script = [
+        `  <script>`,
+        `    (function () {`,
+        `      const input = document.getElementById('jnnFileInput');`,
+        `      const styleEl = document.getElementById('jnnFontStyle');`,
+        `      const statusEl = document.getElementById('jnnStatus');`,
+        `      let currentUrl = null;`,
+        `      input.addEventListener('change', () => {`,
+        `        const file = input.files && input.files[0];`,
+        `        if (!file) return;`,
+        `        if (currentUrl) URL.revokeObjectURL(currentUrl);`,
+        `        currentUrl = URL.createObjectURL(file);`,
+        `        styleEl.textContent = \`@font-face { font-family: "Jameel Noori Nastaleeq"; src: url("\${currentUrl}") format("truetype"); font-display: swap; }\`;`,
+        `        statusEl.textContent = 'Loaded: ' + file.name;`,
+        `      });`,
+        `    })();`,
+        `  <\/script>`
+      ].join('\n');
+
+      return { bar, style, script };
+    }
+
+    dropzonehtml.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzonehtml.classList.add('over');
+    });
+
+    dropzonehtml.addEventListener('dragleave', () => dropzonehtml.classList.remove('over'));
+
+    dropzonehtml.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropzonehtml.classList.remove('over');
+      let html = e.dataTransfer.getData('text/html');
+      if (!html && e.dataTransfer.files.length > 0) {
+        html = await e.dataTransfer.files[0].text();
+      }
+      if (!html) {
+        html = e.dataTransfer.getData('text/plain');
+      }
+      outputsvg.value = wrapForeignObject(html);
+    });
+
+    document.getElementById('pasteBtn').addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard.read) {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            if (item.types.includes('text/html')) {
+              const blob = await item.getType('text/html');
+              outputsvg.value = wrapForeignObject(await blob.text());
+              return;
+            }
+          }
+        }
+        outputsvg.value = wrapForeignObject(await navigator.clipboard.readText());
+      } catch (err) {
+        outputsvg.value = `Clipboard read failed: ${err.message}`;
+      }
+    });
+
+    document.getElementById('fixFontBtn').addEventListener('click', () => {
+      outputsvg.value = outputsvg.value.replace(/jameel-noori-nastaleeq/gi, 'Jameel Noori Nastaleeq');
+    });
+
+    document.getElementById('editableChildrenBtn').addEventListener('click', () => {
+      const content = outputsvg.value.trim();
+      if (!content) return;
+
+      const hasSvg = /<svg[\s>]/i.test(content);
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(content, hasSvg ? 'image/svg+xml' : 'text/html');
+
+      if (hasSvg && !doc.querySelector('parsererror')) {
+        const root = doc.querySelector('foreignObject > div') || doc.documentElement;
+        root.querySelectorAll('*').forEach((el) => {
+          el.setAttribute('contenteditable', 'true');
+        });
+        outputsvg.value = new XMLSerializer().serializeToString(doc.documentElement);
+        return;
+      }
+
+      const htmlDoc = parser.parseFromString(content, 'text/html');
+      const target = htmlDoc.querySelector('foreignObject > div') || htmlDoc.body;
+      target.querySelectorAll('*').forEach((el) => {
+        el.setAttribute('contenteditable', 'true');
+      });
+      outputsvg.value = htmlDoc.querySelector('svg')
+        ? htmlDoc.querySelector('svg').outerHTML
+        : target.innerHTML.trim();
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(outputsvg.value);
+    });
+
+    document.getElementById('htmldownloadBtn').addEventListener('click', () => {
+      const content = outputsvg.value.trim();
+      if (!content) return;
+
+      const htmlDoc = [
+        `<!DOCTYPE html>`,
+        `<html lang="en">`,
+        `<head>`,
+        `  <meta charset="UTF-8" />`,
+        `  <title>Editable SVG outputsvg</title>`,
+        `</head>`,
+        `<body>`,
+        content,
+        `</body>`,
+        `</html>`
+      ].join('\n');
+
+      triggerDownload(htmlDoc, 'editable-svg.html');
+    });
+
+    document.getElementById('downloadPureHtmlBtn').addEventListener('click', () => {
+      const content = outputsvg.value.trim();
+      if (!content) return;
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(content, 'text/html');
+      const foreignObjectDiv = doc.querySelector('foreignObject > div');
+      const innerHtml = foreignObjectDiv ? foreignObjectDiv.innerHTML.trim() : content;
+      const fontLoader = buildFontLoaderBlock(innerHtml);
+
+      const htmlDoc = [
+        `<!DOCTYPE html>`,
+        `<html lang="en">`,
+        `<head>`,
+        `  <meta charset="UTF-8" />`,
+        `  <title>Editable HTML</title>`,
+        fontLoader.style,
+        `</head>`,
+        `<body>`,
+        fontLoader.bar,
+        `  <div contenteditable="true">`,
+        innerHtml,
+        `  </div>`,
+        fontLoader.script,
+        `</body>`,
+        `</html>`
+      ].filter(Boolean).join('\n');
+
+      triggerDownload(htmlDoc, 'editable.html');
+    });
+  </script>
 </body>
 
 </html>
