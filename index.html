@@ -319,6 +319,12 @@ pre {
   flex: 1 1 20px;
   font-size: 15px;
 }
+main{
+    display:block !important;
+  }
+  canvas{
+    width:100% !important;
+  }
 }
 
 /* --- Print Styling --- */
@@ -334,31 +340,16 @@ pre {
   header, .printer-panel { display: none;}
 }
 
-.icon-btn {
+.toolbar-actions {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #fff;
-  cursor: pointer;
+  overflow: visible;
 }
 
-.icon-btn svg {
-  width: 22px;
-  height: 22px;
-  fill: currentColor;
-}
-
-/* PC / Mouse hover tooltip */
 @media (hover: hover) and (pointer: fine) {
-  .icon-btn::after {
+  .toolbar-actions .icon-btn::after,
+  #imageProcessing .icon-btn::after {
     content: attr(data-tooltip);
-    position: fixed; /* or absolute with JS positioning for viewport safety */
+    position: absolute;
     bottom: calc(100% + 8px);
     left: 50%;
     transform: translateX(-50%);
@@ -367,60 +358,21 @@ pre {
     background: #0f172a;
     color: #fff;
     font-size: 12px;
+    line-height: 1;
     white-space: nowrap;
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.12s ease;
     z-index: 9999;
   }
 
-  .icon-btn:hover::after,
-  .icon-btn:focus-visible::after {
+  .toolbar-actions .icon-btn:hover::after,
+  .toolbar-actions .icon-btn:focus-visible::after,
+  #imageProcessing .icon-btn:hover::after,
+  #imageProcessing .icon-btn:focus-visible::after {
     opacity: 1;
-  }
-}
-
-/* Android / Touch alternative: docked label strip + optional inline caption mode */
-.mobile-label-bar {
-  display: none;
-}
-
-@media (hover: none), (pointer: coarse) {
-  .icon-btn::after {
-    display: none;
-  }
-
-  .mobile-label-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: sticky;
-    bottom: 0;
-    margin-top: 12px;
-    padding: 10px 14px;
-    background: #0f172a;
-    color: #f8fafc;
-    border-radius: 10px;
-    font-size: 14px;
-    z-index: 50;
-  }
-
-  /* Optional: toggleable compact grid labels for Android users who prefer text visible */
-  #imageProcessing.show-labels .icon-btn {
-    width: auto;
-    gap: 6px;
-    padding: 8px 10px;
-  }
-
-  #imageProcessing.show-labels .icon-btn::before {
-    content: attr(data-tooltip);
-    font-size: 12px;
-  }
-  main{
-    display:block !important;
-  }
-  canvas{
-    width:100% !important;
+    visibility: visible;
   }
 }
   </style>
@@ -5571,25 +5523,33 @@ document.getElementById('toggleAndroidLabels')?.addEventListener('click', () => 
   document.getElementById('imageProcessing')?.classList.toggle('show-labels');
 });
 
-(function initToolButtonHints() {
-  const container = document.getElementById('imageProcessing');
+(function initAllToolbarHints() {
   const labelBar = document.getElementById('mobileLabelBar');
-  if (!container) return;
+  const labelText = document.getElementById('mobileLabelText') || labelBar;
 
-  const isTouchDevice = window.matchMedia('(hover: none), (pointer: coarse)').matches
-    || /Android/i.test(navigator.userAgent);
+  const isTouchDevice =
+    window.matchMedia('(hover: none), (pointer: coarse)').matches ||
+    /Android/i.test(navigator.userAgent);
 
-  if (isTouchDevice) {
-    container.classList.add('is-android');
-  }
+  const scopes = document.querySelectorAll('#imageProcessing, .toolbar-actions, .tab-container');
+  scopes.forEach((el) => {
+    if (isTouchDevice) el.classList.add('is-android');
+  });
 
-  const buttons = container.querySelectorAll('button[data-tooltip]');
+  const buttons = document.querySelectorAll(
+    '.toolbar-actions button[data-tooltip], #imageProcessing button[data-tooltip], .tab-container button[data-tooltip]'
+  );
+
+  const bound = new WeakSet();
+
   buttons.forEach((btn) => {
+    if (bound.has(btn)) return;
+    bound.add(btn);
+
     const label = btn.dataset.tooltip;
     let pressTimer = null;
     let longPressed = false;
 
-    // Keep native browser tooltip on desktop as a fallback
     if (!isTouchDevice && !btn.hasAttribute('title')) {
       btn.setAttribute('title', label);
     }
@@ -5599,7 +5559,7 @@ document.getElementById('toggleAndroidLabels')?.addEventListener('click', () => 
       longPressed = false;
       pressTimer = setTimeout(() => {
         longPressed = true;
-        if (labelBar) labelBar.textContent = `Tool: ${label}`;
+        if (labelText) labelText.textContent = `Tool: ${label}`;
       }, 450);
     });
 
@@ -5614,18 +5574,21 @@ document.getElementById('toggleAndroidLabels')?.addEventListener('click', () => 
     btn.addEventListener('pointercancel', clearTimer);
     btn.addEventListener('pointerleave', clearTimer);
 
-    // Prevent accidental click right after a long-press preview
-    btn.addEventListener('click', (e) => {
-      if (longPressed) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        longPressed = false;
-        return;
-      }
-      if (labelBar && isTouchDevice) {
-        labelBar.textContent = `Applied: ${label}`;
-      }
-    }, true);
+    btn.addEventListener(
+      'click',
+      (e) => {
+        if (longPressed) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          longPressed = false;
+          return;
+        }
+        if (labelText && isTouchDevice) {
+          labelText.textContent = `Applied: ${label}`;
+        }
+      },
+      true
+    );
   });
 })();
 </script>
