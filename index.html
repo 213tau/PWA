@@ -393,67 +393,185 @@ pre {
   <main>
     <canvas id="canvas"></canvas>
     <div class="tab-content" id="imageProcessing">
-      <div style="margin-top: 15px;">
-        <label for="rotationSlider">Rotation: </label>
-        <input type="range" id="rotationSlider" min="-45" max="45" value="0" step="0.01" style="width: 100%; max-width: 500px;">
-        <span id="angleValue">0°</span>
-      </div>
-      <button onclick="savecanvas()" class="primary">Save Canvas</button>
-      <button id="canvastoimage">Canvas to Array</button>      
-      <button id="savecanvas">Save Canvas</button>
-      <button id="warpBtn">Warp Image</button>      
-      <button onclick="contrastStretchingWithHistogramClipping(document.querySelector('canvas'), 2, 'both')">Histogram Clipping Both</button>
-      <button onclick="applyContrastStretching(true);">Auto Light Enhancement</button>
-      <button onclick="edgeAwareAdaptiveThresholdingColorPreserved()">Color Preserved</button>
-      <button id="removePointsBtn">Remove Points</button>
-      <button id="rotate">Rotate Clockwise</button>
-      <button onclick="autoTrimWhiteSpace()">Auto Trim White</button>
-      <button onclick="TrimWhite()">Trim 0.5in</button>
-      <button onclick="autoTrimblackSpace()">Auto Trim Black</button>
-      <button onclick="applyBrightnessAdjustment()">Brightness</button>
-      <button id="resizeimage">Resize (KB)</button>
-      <button onclick="downscaleImage(canvas, 1024, 1024);">Downscale</button>
-      <button onclick="downscaleAllImages(1024,1024);">Downscale All</button>
-      <button onclick="upscaleAndSharpen(canvas, 1024, 1024);">Upscale & Sharpen</button>      
-      <button id="InvertContrastStreching">Invert Contrast</button>
-      <button id="invertcolor">Invert Colors</button>
-      <button onclick="removeBackgroundFromCorners()">Remove Background</button>
-      <button id="sharpenImage">Sharpening Kernel</button>
-      <button onclick="applyMagicFilter()">Magic Filter</button>
-      <button onclick="applyBiHistogramEqualizationWithEdgePreservation()">Bi Histogram Eq</button>
-      <button onclick="adaptiveHistogramEqualization()">CLAHE</button>
-      <button onclick="adaptiveHistogramEqualizationReinhard()">CLAHE Reinhard</button>
-      <button onclick="dualGammaCLAHE(64, 40, 0.5, 1.5);">Dual Exposure CLAHE</button>
-      <button onclick="enhancePhoto(canvas, 1.15, 1.0);">Enhance Photo</button>
-      <button onclick="applyGammaCorrection()">Gamma Correction</button>
-      <button onclick="gradientShadowRemovalWithGuidedFilter(document.querySelector('canvas'));">Shadow Removal</button>      
-      <button onclick="applyGaussianBlur()">Gaussian Blur</button>
-      <button onclick="applyGuidedFilter(8, 0.02);">Guided Filter</button>      
-      <button onclick="globalContrastStretching()">Global Contrast</button>
-      <button onclick="toneMapReinhardWithExposure()">Tone Mapping</button>
-      <button onclick="enhanceCanvasImageColorAndSharpen()">Color + Sharpen</button>
-      <button onclick="applySobelEdgeDetection()">Sobel Edge</button>
-      <button onclick="applySobelMask()">Sobel Mask</button>
-      <button onclick="unsharpMasking(1.5, 2);">Unsharp Masking</button>
-      <button onclick="removeText();">Remove Text</button>
-      <button onclick="extractTextOnly();">Extract Text</button>      
-      <button onclick="segmentImageByOtsu()">Otsu Threshold</button>
-      <button onclick="adaptiveLuminanceSegmentation()">Mean Adaptive</button>
-      <button onclick="segmentImageByLuminance()">Luminance Threshold</button>
-      <button onclick="stripShadowsAndBinarize()">Soft Shadow Removal</button>
-      <button onclick="adaptiveLuminanceMaskColor()">Luminance Mask Color</button>
-      <button onclick="adaptiveLuminanceMaskWithContours()">Luminance Mask + Contours</button>
-      <button onclick="extractContoursHybrid()">Contours Filling</button>
-      <button onclick="intelligentEdgeAwareThresholding()">Edge-Aware Thresholding</button>
-      <button onclick="edgeAwareAdaptiveThresholdingSobel()">Edge-Aware (Sobel)</button>      
-      <button onclick="robustMixedAdaptiveThresholding()">Adaptive Thresholding</button>      
-      <button onclick="convertCanvasToSVGLayout()">Generate SVG Layout</button>
-      <button onclick="convertCanvasToSVGBlock()">Generate SVG Block</button>
-      <button onclick="convertCanvasToSVG()">Generate SVG Word</button>
-      <button onclick="convertCanvasToSVGMulti()">Generate SVG-Multi Filter</button>
-      <button onclick="convertCanvasToSVGline()">Generate SVG Line Based</button>
-      <button onclick="convertCanvasToSVGhybrid()">Generate SVG Hybrid</button>            
-    </div>
+  <div style="margin-top: 15px;">
+    <label for="rotationSlider">Rotation: </label>
+    <input type="range" id="rotationSlider" min="-45" max="45" value="0" step="0.01" style="width: 100%; max-width: 500px;">
+    <span id="angleValue">0°</span>
+  </div>
+
+  <div class="toolbar-actions">
+    <button onclick="savecanvas()" class="primary icon-btn" data-tooltip="Save Canvas" aria-label="Save Canvas">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5V3zm2 2v14h10V7.2L14.8 5H7zm2 2h5v4H9V7z"/></svg>
+    </button>
+    <button id="canvastoimage" class="icon-btn" data-tooltip="Canvas to Array" aria-label="Canvas to Array">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4V5zm10 0h6v6h-6V5zM4 15h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg>
+    </button>
+    <button id="savecanvas" class="icon-btn" data-tooltip="Save Canvas (Alt)" aria-label="Save Canvas (Alt)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="warpBtn" class="icon-btn" data-tooltip="Warp Image" aria-label="Warp Image">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c4-3 14-3 18 0M3 17c4 3 14 3 18 0M3 7v10M21 7v10" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="contrastStretchingWithHistogramClipping(document.querySelector('canvas'), 2, 'both')" class="icon-btn" data-tooltip="Histogram Clipping Both" aria-label="Histogram Clipping Both">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10H4zm5 0V5h3v15H9zm5 0V12h3v8h-3zm5 0V7h2v13h-2z"/></svg>
+    </button>
+    <button onclick="applyContrastStretching(true);" class="icon-btn" data-tooltip="Auto Light Enhancement" aria-label="Auto Light Enhancement">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2.2 2.2M16.8 16.8 19 19M19 5l-2.2 2.2M7.2 16.8 5 19" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="edgeAwareAdaptiveThresholdingColorPreserved()" class="icon-btn" data-tooltip="Color Preserved" aria-label="Color Preserved">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.5-1 2.5-2.3 0-.6-.2-1.1-.6-1.5-.4-.4-.6-.9-.6-1.5 0-1.3 1-2.3 2.3-2.3H19a3 3 0 0 0 3-3c0-5-4.5-7.4-10-7.4z"/></svg>
+    </button>
+    <button id="removePointsBtn" class="icon-btn" data-tooltip="Remove Points" aria-label="Remove Points">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 19 19 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button id="rotate" class="icon-btn" data-tooltip="Rotate Clockwise" aria-label="Rotate Clockwise">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l4 4-4 4V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7z"/></svg>
+    </button>
+    <button onclick="autoTrimWhiteSpace()" class="icon-btn" data-tooltip="Auto Trim White" aria-label="Auto Trim White">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v20M18 2v20M2 6h20M2 18h20" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="TrimWhite()" class="icon-btn" data-tooltip="Trim 0.5in" aria-label="Trim 0.5in">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14M3 7h14v14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="autoTrimblackSpace()" class="icon-btn" data-tooltip="Auto Trim Black" aria-label="Auto Trim Black">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><path d="M3 3h4M17 3h4M3 21h4M17 21h4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="applyBrightnessAdjustment()" class="icon-btn" data-tooltip="Brightness" aria-label="Brightness">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button id="resizeimage" class="icon-btn" data-tooltip="Resize (KB)" aria-label="Resize (KB)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="downscaleImage(canvas, 1024, 1024);" class="icon-btn" data-tooltip="Downscale" aria-label="Downscale">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M10 14l-6 6M14 10l6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="downscaleAllImages(1024,1024);" class="icon-btn" data-tooltip="Downscale All" aria-label="Downscale All">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10" y="10" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="upscaleAndSharpen(canvas, 1024, 1024);" class="icon-btn" data-tooltip="Upscale & Sharpen" aria-label="Upscale & Sharpen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 21H3v-7M21 3l-8 8M3 21l8-8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button id="InvertContrastStreching" class="icon-btn" data-tooltip="Invert Contrast" aria-label="Invert Contrast">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z"/></svg>
+    </button>
+    <button id="invertcolor" class="icon-btn" data-tooltip="Invert Colors" aria-label="Invert Colors">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 13a7 7 0 0 0 14 0L12 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="removeBackgroundFromCorners()" class="icon-btn" data-tooltip="Remove Background" aria-label="Remove Background">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3"/><path d="m8 16 8-8" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button id="sharpenImage" class="icon-btn" data-tooltip="Sharpening Kernel" aria-label="Sharpening Kernel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 20h16L12 2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="applyMagicFilter()" class="icon-btn" data-tooltip="Magic Filter" aria-label="Magic Filter">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 11-11m2-6 1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="applyBiHistogramEqualizationWithEdgePreservation()" class="icon-btn" data-tooltip="Bi Histogram Eq" aria-label="Bi Histogram Eq">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V8h4v11H3zm5 0V5h4v14H8zm5 0v-7h4v7h-4zm5 0V9h3v10h-3z"/></svg>
+    </button>
+    <button onclick="adaptiveHistogramEqualization()" class="icon-btn" data-tooltip="CLAHE" aria-label="CLAHE">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="adaptiveHistogramEqualizationReinhard()" class="icon-btn" data-tooltip="CLAHE Reinhard" aria-label="CLAHE Reinhard">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="dualGammaCLAHE(64, 40, 0.5, 1.5);" class="icon-btn" data-tooltip="Dual Exposure CLAHE" aria-label="Dual Exposure CLAHE">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="enhancePhoto(canvas, 1.15, 1.0);" class="icon-btn" data-tooltip="Enhance Photo" aria-label="Enhance Photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2L12 3z"/></svg>
+    </button>
+    <button onclick="applyGammaCorrection()" class="icon-btn" data-tooltip="Gamma Correction" aria-label="Gamma Correction">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20C8 8 14 4 20 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="gradientShadowRemovalWithGuidedFilter(document.querySelector('canvas'));" class="icon-btn" data-tooltip="Shadow Removal" aria-label="Shadow Removal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8 6.5 6.5 0 0 1-8-8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="applyGaussianBlur()" class="icon-btn" data-tooltip="Gaussian Blur" aria-label="Gaussian Blur">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/></svg>
+    </button>
+    <button onclick="applyGuidedFilter(8, 0.02);" class="icon-btn" data-tooltip="Guided Filter" aria-label="Guided Filter">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button onclick="globalContrastStretching()" class="icon-btn" data-tooltip="Global Contrast" aria-label="Global Contrast">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 12 5l9 14H3z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="toneMapReinhardWithExposure()" class="icon-btn" data-tooltip="Tone Mapping" aria-label="Tone Mapping">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 12h10" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="enhanceCanvasImageColorAndSharpen()" class="icon-btn" data-tooltip="Color + Sharpen" aria-label="Color + Sharpen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="applySobelEdgeDetection()" class="icon-btn" data-tooltip="Sobel Edge" aria-label="Sobel Edge">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M4 12 12 4M12 20l8-8" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="applySobelMask()" class="icon-btn" data-tooltip="Sobel Mask" aria-label="Sobel Mask">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+    <button onclick="unsharpMasking(1.5, 2);" class="icon-btn" data-tooltip="Unsharp Masking" aria-label="Unsharp Masking">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+    <button onclick="removeText();" class="icon-btn" data-tooltip="Remove Text" aria-label="Remove Text">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v12M4 4l16 16" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="extractTextOnly();" class="icon-btn" data-tooltip="Extract Text" aria-label="Extract Text">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M12 6v13M8 19h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button onclick="segmentImageByOtsu()" class="icon-btn" data-tooltip="Otsu Threshold" aria-label="Otsu Threshold">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="8" height="16"/><rect x="12" y="4" width="8" height="16" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="adaptiveLuminanceSegmentation()" class="icon-btn" data-tooltip="Mean Adaptive" aria-label="Mean Adaptive">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 7l5 5 5-5M7 17l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="segmentImageByLuminance()" class="icon-btn" data-tooltip="Luminance Threshold" aria-label="Luminance Threshold">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3m0 14v3" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="stripShadowsAndBinarize()" class="icon-btn" data-tooltip="Soft Shadow Removal" aria-label="Soft Shadow Removal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 15h16" stroke="currentColor" stroke-width="3"/></svg>
+    </button>
+    <button onclick="adaptiveLuminanceMaskColor()" class="icon-btn" data-tooltip="Luminance Mask Color" aria-label="Luminance Mask Color">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="adaptiveLuminanceMaskWithContours()" class="icon-btn" data-tooltip="Luminance Mask + Contours" aria-label="Luminance Mask + Contours">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12c0-4 3-7 7-7s7 3 7 7-3 7-7 7-7-3-7-7zm4 0a3 3 0 1 0 6 0 3 3 0 0 0-6 0z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="extractContoursHybrid()" class="icon-btn" data-tooltip="Contours Filling" aria-label="Contours Filling">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10h4v4h-4z"/></svg>
+    </button>
+    <button onclick="intelligentEdgeAwareThresholding()" class="icon-btn" data-tooltip="Edge-Aware Thresholding" aria-label="Edge-Aware Thresholding">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 12 6l8 12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/></svg>
+    </button>
+    <button onclick="edgeAwareAdaptiveThresholdingSobel()" class="icon-btn" data-tooltip="Edge-Aware (Sobel)" aria-label="Edge-Aware (Sobel)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7 17 10-10" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="robustMixedAdaptiveThresholding()" class="icon-btn" data-tooltip="Adaptive Thresholding" aria-label="Adaptive Thresholding">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16M6 6l12 12" stroke="currentColor" stroke-width="1.8"/></svg>
+    </button>
+    <button onclick="convertCanvasToSVGLayout()" class="icon-btn" data-tooltip="Generate SVG Layout" aria-label="Generate SVG Layout">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M9 10v10" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="convertCanvasToSVGBlock()" class="icon-btn" data-tooltip="Generate SVG Block" aria-label="Generate SVG Block">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="convertCanvasToSVG()" class="icon-btn" data-tooltip="Generate SVG Word" aria-label="Generate SVG Word">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h12M4 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button onclick="convertCanvasToSVGMulti()" class="icon-btn" data-tooltip="Generate SVG-Multi Filter" aria-label="Generate SVG-Multi Filter">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="convertCanvasToSVGline()" class="icon-btn" data-tooltip="Generate SVG Line Based" aria-label="Generate SVG Line Based">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 9 8l6 8 6-11" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button onclick="convertCanvasToSVGhybrid()" class="icon-btn" data-tooltip="Generate SVG Hybrid" aria-label="Generate SVG Hybrid">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="16.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+  </div>
+
+  <div id="mobileLabelBar" class="mobile-label-bar" aria-live="polite">
+    <span id="mobileLabelText">Long-press an icon to preview</span>
+    <button type="button" id="toggleAndroidLabels" class="android-label-toggle">Labels</button>
+  </div>
+</div>
 
     <div class="tab-content" id="svgTools">                  
       <div id="main-layout">
@@ -5295,6 +5413,9 @@ window.addEventListener('dragstart', (e) => {
     document.execCommand("hiliteColor", false, e.target.value);
   });
 })();
+document.getElementById('toggleAndroidLabels')?.addEventListener('click', () => {
+  document.getElementById('imageProcessing')?.classList.toggle('show-labels');
+});
 </script>
 </body>
 
