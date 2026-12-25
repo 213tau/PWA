@@ -334,6 +334,90 @@ pre {
   @page { size: auto; margin: 1cm; }
   header, .printer-panel { display: none;}
 }
+
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+/* PC / Mouse hover tooltip */
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn::after {
+    content: attr(data-tooltip);
+    position: fixed; /* or absolute with JS positioning for viewport safety */
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+    z-index: 9999;
+  }
+
+  .icon-btn:hover::after,
+  .icon-btn:focus-visible::after {
+    opacity: 1;
+  }
+}
+
+/* Android / Touch alternative: docked label strip + optional inline caption mode */
+.mobile-label-bar {
+  display: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .icon-btn::after {
+    display: none;
+  }
+
+  .mobile-label-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    bottom: 0;
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 10px;
+    font-size: 14px;
+    z-index: 50;
+  }
+
+  /* Optional: toggleable compact grid labels for Android users who prefer text visible */
+  #imageProcessing.show-labels .icon-btn {
+    width: auto;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  #imageProcessing.show-labels .icon-btn::before {
+    content: attr(data-tooltip);
+    font-size: 12px;
+  }
+}
   </style>
 </head>
 
@@ -5413,9 +5497,68 @@ window.addEventListener('dragstart', (e) => {
     document.execCommand("hiliteColor", false, e.target.value);
   });
 })();
+
 document.getElementById('toggleAndroidLabels')?.addEventListener('click', () => {
   document.getElementById('imageProcessing')?.classList.toggle('show-labels');
 });
+
+(function initToolButtonHints() {
+  const container = document.getElementById('imageProcessing');
+  const labelBar = document.getElementById('mobileLabelBar');
+  if (!container) return;
+
+  const isTouchDevice = window.matchMedia('(hover: none), (pointer: coarse)').matches
+    || /Android/i.test(navigator.userAgent);
+
+  if (isTouchDevice) {
+    container.classList.add('is-android');
+  }
+
+  const buttons = container.querySelectorAll('button[data-tooltip]');
+  buttons.forEach((btn) => {
+    const label = btn.dataset.tooltip;
+    let pressTimer = null;
+    let longPressed = false;
+
+    // Keep native browser tooltip on desktop as a fallback
+    if (!isTouchDevice && !btn.hasAttribute('title')) {
+      btn.setAttribute('title', label);
+    }
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      longPressed = false;
+      pressTimer = setTimeout(() => {
+        longPressed = true;
+        if (labelBar) labelBar.textContent = `Tool: ${label}`;
+      }, 450);
+    });
+
+    const clearTimer = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+
+    btn.addEventListener('pointerup', clearTimer);
+    btn.addEventListener('pointercancel', clearTimer);
+    btn.addEventListener('pointerleave', clearTimer);
+
+    // Prevent accidental click right after a long-press preview
+    btn.addEventListener('click', (e) => {
+      if (longPressed) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        longPressed = false;
+        return;
+      }
+      if (labelBar && isTouchDevice) {
+        labelBar.textContent = `Applied: ${label}`;
+      }
+    }, true);
+  });
+})();
 </script>
 </body>
 
