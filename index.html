@@ -133,6 +133,7 @@ main {
   flex: 1;
   padding: 24px;
   overflow-y: auto;
+  display: flex;
 }
 
 .tab-content {
@@ -221,7 +222,7 @@ canvas {
   border: 1px solid #cbd5e1;
   display: block;
   margin: 15px auto;
-  max-width: 100%;
+  max-width: 80%;
   height: auto;
   border-radius: var(--border-radius);
   background: #fff;
@@ -284,6 +285,7 @@ pre {
     display:flex;
   }
 
+
 /* --- Responsive Adjustments --- */
 @media (max-width: 900px) {
   .app-layout {
@@ -305,13 +307,7 @@ pre {
   }
   #main{
     display:block !important;
-  }
-  #main main{
-    display:flex;
-  }
-  canvas{
-    width:80%;
-  }
+  }  
 }
 
 @media (max-width: 768px) {
@@ -431,7 +427,7 @@ pre {
 
   <!-- Header & Logo -->
   <header>
-    <svg xmlns="http://www.w3.org/2000/svg" width="500" height="200" viewBox="40 40 500 200" id="logo">
+    <svg xmlns="http://www.w3.org/2000/svg" width="550" height="250" viewBox="40 40 500 200" id="logo">
       <g transform="translate(60,60)">
         <rect width="160" height="160" rx="28" fill="#0EA5A4"></rect>
         <g transform="translate(20,20)" fill="#fff">
@@ -442,8 +438,7 @@ pre {
         <text x="0" y="26" font-family="Inter, Arial, sans-serif" font-size="72" font-weight="600" fill="#0F172A">Atauxel</text>
         <text x="0" y="76" font-family="Inter, Arial, sans-serif" font-size="20" fill="#2563EB">Cross-Platform Hybrid App</text>
       </g>
-    </svg>
-  </header>
+    </svg> 
 
   <!-- Universal Top Action Controls -->
   <div class="app-controls">
@@ -458,6 +453,8 @@ pre {
     <button id="captureScreenBtn">📺 Screen</button>
     <button id="generatePdf">Images to PDF</button>
   </div>
+  </header>
+
 <div id="main">
   <!-- TAB MENU -->   
   <nav class="tab-container">
