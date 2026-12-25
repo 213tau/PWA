@@ -319,7 +319,7 @@ pre {
   flex: 1 1 20px;
   font-size: 15px;
 }
-main{
+  main{
     display:block !important;
   }
   canvas{
@@ -338,6 +338,26 @@ main{
   #output {border: none !important}
   @page { size: auto; margin: 1cm; }
   header, .printer-panel { display: none;}
+}
+
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
 }
 
 .toolbar-actions {
@@ -411,7 +431,7 @@ main{
   #imageProcessing.show-labels .icon-btn::before {
     content: attr(data-tooltip);
     font-size: 12px;
-  }  
+  }
 }
   </style>
 </head>
