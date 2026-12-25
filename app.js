@@ -1128,17 +1128,22 @@ images = [...images, ...nestedImages.flat().filter(Boolean)];
   // Setup right-click handler
   canvas.oncontextmenu = handleMagicWandClick;
 
-  // Manage image in printTools container
-  const container = document.querySelector(".app-controls");
-  const imgId = `img-${currentImageIndex}`;
-  img.id = imgId;
+  // Manage current image (25px wide) in .app-controls container
+const container = document.querySelector(".app-controls");
+const imgId = `img-${currentImageIndex}`;
 
-  const existingImg = container.querySelector(`#${imgId}`);
-  if (existingImg) {
-    if (existingImg !== img) container.replaceChild(img, existingImg);
-  } else {
-    container.appendChild(img);
-  }
+img.id = imgId;
+img.style.width = "25px";
+img.style.height = "auto";
+
+// Keep only the current image inside the container
+container.querySelectorAll('img[id^="img-"]').forEach((el) => {
+  if (el !== img) el.remove();
+});
+
+if (!container.contains(img)) {
+  container.appendChild(img);
+}
 }
 
     // Process image file dropped or pasted
