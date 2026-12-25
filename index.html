@@ -217,15 +217,16 @@ h1 { font-size: 1.4rem; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; c
 h3 { font-size: 1.1rem; color: var(--dark); }
 
 canvas {
-  border: 1px solid #cbd5e1;
   display: block;
-  margin: 15px auto;
-  max-width: 70%;
+  width: 60%;          /* or 80% if you want 80/20 flex layout */
+  max-width: 100%;
+  aspect-ratio: 10 / 6; /* optional: height = 60% of width */
   height: auto;
+  margin: 10px auto;   /* replaces both margin declarations */
+  border: 1px solid #cbd5e1;
   border-radius: var(--border-radius);
   background: #fff;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  margin:10px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 
 pre {
