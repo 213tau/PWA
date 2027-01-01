@@ -4951,6 +4951,121 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   container.appendChild(svg);
 });
 
+document.querySelector('#picxgenerate').addEventListener('click', async function () {
+  const container = document.querySelector('#array');
+  container.innerHTML = '';
+
+  const cardCount = 5;
+  const entry = images?.[currentImageIndex];
+  const raw = entry?.img ?? entry;
+  let imageUrl = null;
+
+  if (typeof raw === 'string') {
+    imageUrl = raw;
+  } else if (raw instanceof HTMLImageElement) {
+    imageUrl = raw.currentSrc || raw.src || null;
+    if (imageUrl && raw.complete && raw.naturalWidth > 0) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = raw.naturalWidth;
+        canvas.height = raw.naturalHeight;
+        canvas.getContext('2d').drawImage(raw, 0, 0);
+        imageUrl = canvas.toDataURL('image/png');
+      } catch {
+        // Keep raw.currentSrc / raw.src if canvas export is tainted by CORS
+      }
+    }
+  } else if (raw instanceof Blob) {
+    imageUrl = await readFileAsDataURL(raw);
+  } else if (raw && typeof raw === 'object') {
+    imageUrl = raw.dataUrl || raw.src || raw.url || null;
+    const blob = raw.file || raw.blob || null;
+    if (!imageUrl && blob) {
+      imageUrl = await readFileAsDataURL(blob);
+    }
+  }
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const xlinkNS = 'http://www.w3.org/1999/xlink';
+  const dpi = 96;
+  const svgWidth = 794;
+  const svgHeight = 1123;
+
+  // 1.5in x 1.9in at 96 DPI
+  const cardW = 1.5 * dpi; // 144
+  const cardH = 1.9 * dpi; // 182.4
+  const topY = 0.5 * dpi; // 48
+  const gapX = (svgWidth - cardCount * cardW) / (cardCount + 1); // 14.8
+
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', svgWidth);
+  svg.setAttribute('height', svgHeight);
+  svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+  svg.style.display = 'block';
+  svg.style.margin = '0 auto';
+  svg.style.pageBreakAfter = 'always';
+
+  const defs = document.createElementNS(svgNS, 'defs');
+
+  const slotTemplate = document.createElementNS(svgNS, 'rect');
+  slotTemplate.setAttribute('id', 'idcard-slot-placeholder');
+  slotTemplate.setAttribute('width', cardW);
+  slotTemplate.setAttribute('height', cardH);
+  slotTemplate.setAttribute('fill', 'none');
+  slotTemplate.setAttribute('stroke', '#cccccc');
+  slotTemplate.setAttribute('stroke-dasharray', '6 4');
+  defs.appendChild(slotTemplate);
+
+  if (imageUrl) {
+    const pattern = document.createElementNS(svgNS, 'pattern');
+    pattern.setAttribute('id', 'idcard-image-pattern');
+    pattern.setAttribute('patternUnits', 'objectBoundingBox');
+    pattern.setAttribute('width', '1');
+    pattern.setAttribute('height', '1');
+
+    const patternImg = document.createElementNS(svgNS, 'image');
+    patternImg.setAttribute('href', imageUrl);
+    patternImg.setAttributeNS(xlinkNS, 'href', imageUrl);
+    patternImg.setAttribute('width', cardW);
+    patternImg.setAttribute('height', cardH);
+    patternImg.setAttribute('preserveAspectRatio', 'none');
+    pattern.appendChild(patternImg);
+    defs.appendChild(pattern);
+
+    const cardRect = document.createElementNS(svgNS, 'rect');
+    cardRect.setAttribute('id', 'idcard-current-image');
+    cardRect.setAttribute('width', cardW);
+    cardRect.setAttribute('height', cardH);
+    cardRect.setAttribute('fill', 'url(#idcard-image-pattern)');
+    defs.appendChild(cardRect);
+  }
+
+  svg.appendChild(defs);
+
+  const pageBg = document.createElementNS(svgNS, 'rect');
+  pageBg.setAttribute('width', svgWidth);
+  pageBg.setAttribute('height', svgHeight);
+  pageBg.setAttribute('fill', '#ffffff');
+  svg.appendChild(pageBg);
+
+  const targetHref = imageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
+
+  for (let i = 0; i < cardCount; i++) {
+    const x = gapX + i * (cardW + gapX);
+
+    const useEl = document.createElementNS(svgNS, 'use');
+    useEl.setAttribute('href', targetHref);
+    useEl.setAttributeNS(xlinkNS, 'href', targetHref);
+    useEl.setAttribute('x', x);
+    useEl.setAttribute('y', topY);
+    useEl.setAttribute('width', cardW);
+    useEl.setAttribute('height', cardH);
+    svg.appendChild(useEl);
+  }
+
+  container.appendChild(svg);
+});
+
     document.querySelector('#embedsvgimages').addEventListener("click", async function () {
       const images = document.querySelectorAll("svg image");
       for (const e of images) {
