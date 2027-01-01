@@ -4840,13 +4840,48 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   const numCards = parseInt(prompt('How many ID cards should get the image? (1–3)'), 10);
   const maxCount = Number.isNaN(numCards) ? 0 : Math.max(0, Math.min(3, numCards));
 
-  let base64Url = null;
-  if (maxCount > 0 && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
-    try {
-      base64Url = await readFileAsDataURL(fileListPdf[0].file);
-    } catch (err) {
-      console.error('Failed to read image as Base64:', err);
+  // Resolve up to maxCount images from `images[i].img`
+  const cardImages = Array(3).fill(null);
+
+  if (maxCount > 0) {
+    const sourceList =
+      Array.isArray(window.images) && window.images.length > 0
+        ? window.images
+        : (typeof images !== 'undefined' && Array.isArray(images) && images.length > 0)
+          ? images
+          : null;
+
+    const readPromises = [];
+    for (let i = 0; i < maxCount; i++) {
+      const entry = sourceList ? sourceList[i]?.img : null;
+      const candidate = entry?.file ?? entry;
+
+      if (typeof candidate === 'string' && candidate.length > 0) {
+        cardImages[i] = candidate;
+      } else if (candidate instanceof Blob) {
+        readPromises.push(
+          readFileAsDataURL(candidate)
+            .then((url) => {
+              cardImages[i] = url;
+            })
+            .catch((err) => {
+              console.error(`Failed to read images[${i}].img as Base64:`, err);
+            })
+        );
+      } else if (i === 0 && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
+        readPromises.push(
+          readFileAsDataURL(fileListPdf[0].file)
+            .then((url) => {
+              cardImages[0] = url;
+            })
+            .catch((err) => {
+              console.error('Failed to read fallback fileListPdf[0] as Base64:', err);
+            })
+        );
+      }
     }
+
+    await Promise.all(readPromises);
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -4888,31 +4923,28 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   for (let i = 0; i < 3; i++) {
     const y = gapY + i * (rotatedH + gapY);
 
-    // Center of the rotated bounding box
     const cx = x + rotatedW / 2;
     const cy = y + rotatedH / 2;
 
-    // Position unrotated image centered on (cx, cy), then rotate 90 deg around (cx, cy)
     const imgX = cx - cardW / 2;
     const imgY = cy - cardH / 2;
 
     const group = document.createElementNS(svgNS, 'g');
     group.setAttribute('transform', `rotate(90 ${cx} ${cy})`);
 
-    if (i < maxCount && base64Url) {
-      const imageEl = document.createElementNS(svgNS, 'image');
+    const imgUrl = i < maxCount ? cardImages[i] : null;
 
-      imageEl.setAttribute('href', base64Url);
-      imageEl.setAttributeNS('http://www.w3.org/1999/xlink', 'href', base64Url);
+    if (imgUrl) {
+      const imageEl = document.createElementNS(svgNS, 'image');
+      imageEl.setAttribute('href', imgUrl);
+      imageEl.setAttributeNS('http://www.w3.org/1999/xlink', 'href', imgUrl);
       imageEl.setAttribute('x', imgX);
       imageEl.setAttribute('y', imgY);
       imageEl.setAttribute('width', cardW);
       imageEl.setAttribute('height', cardH);
       imageEl.setAttribute('preserveAspectRatio', 'none');
-
       group.appendChild(imageEl);
     } else {
-      // Optional placeholder border for empty slots
       const slot = document.createElementNS(svgNS, 'rect');
       slot.setAttribute('x', imgX);
       slot.setAttribute('y', imgY);
@@ -4929,17 +4961,6 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
 
   container.appendChild(svg);
 });
-
-    /*
-    document.querySelector('#embedsvgimages').addEventListener("click", function(){
-      document.querySelectorAll("svg image").forEach(function(e) {
-        let href = e.getAttribute("href") || e.getAttribute("xlink:href");
-        if (href) {
-            window.open(href, '_blank');
-        }
-    });
-    })
-    */
 
     document.querySelector('#embedsvgimages').addEventListener("click", async function () {
       const images = document.querySelectorAll("svg image");
