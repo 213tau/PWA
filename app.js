@@ -4832,48 +4832,99 @@ images.forEach(function (e, index) {
     reader.readAsDataURL(file);
   });
 }
+
+function resolveImageSource(imgValue) {
+  if (!imgValue) return null;
+  if (typeof imgValue === 'string') return imgValue;
+  if (imgValue instanceof Blob) return imgValue;
+  if (typeof HTMLImageElement !== 'undefined' && imgValue instanceof HTMLImageElement) {
+    return imgValue.currentSrc || imgValue.src || null;
+  }
+  if (typeof imgValue === 'object') {
+    return (
+      imgValue.img ??
+      imgValue.file ??
+      imgValue.blob ??
+      imgValue.dataUrl ??
+      imgValue.src ??
+      imgValue.url ??
+      null
+    );
+  }
+  return null;
+}
+
 document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
 
-  const raw = images?.[currentImageIndex];
-  let imageUrl = null;
+  const numCards = parseInt(prompt('How many ID cards should get the image? (1–3)'), 10);
+  const maxCount = Number.isNaN(numCards) ? 0 : Math.max(0, Math.min(3, numCards));
 
-  if (typeof raw === 'string') {
-    imageUrl = raw;
-  } else if (raw instanceof HTMLImageElement) {
-    imageUrl = raw.currentSrc || raw.src || null;
-    if (imageUrl && raw.complete && raw.naturalWidth > 0) {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = raw.naturalWidth;
-        canvas.height = raw.naturalHeight;
-        canvas.getContext('2d').drawImage(raw, 0, 0);
-        imageUrl = canvas.toDataURL('image/png');
-      } catch {
-        // Keep raw.currentSrc / raw.src if canvas export is tainted by CORS
+  let repeatedImageUrl = null;
+
+  if (maxCount > 0) {
+    const sourceList =
+      Array.isArray(window.images) && window.images.length > 0
+        ? window.images
+        : (typeof images !== 'undefined' && Array.isArray(images) && images.length > 0)
+          ? images
+          : null;
+
+    const activeIndex =
+      typeof currentImageIndex === 'number' &&
+      sourceList &&
+      currentImageIndex >= 0 &&
+      currentImageIndex < sourceList.length
+        ? currentImageIndex
+        : sourceList
+          ? sourceList.length - 1
+          : -1;
+
+    let candidate = activeIndex >= 0 ? resolveImageSource(sourceList[activeIndex]) : null;
+
+    if (!candidate && sourceList) {
+      for (let i = sourceList.length - 1; i >= 0; i--) {
+        candidate = resolveImageSource(sourceList[i]);
+        if (candidate) break;
       }
     }
-  } else if (raw instanceof Blob) {
-    imageUrl = await readFileAsDataURL(raw);
-  } else if (raw && typeof raw === 'object') {
-    imageUrl = raw.dataUrl || raw.src || raw.url || raw.img || null;
-    const blob = raw.file || raw.blob || null;
-    if (!imageUrl && blob) {
-      imageUrl = await readFileAsDataURL(blob);
+
+    if (!candidate && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
+      candidate = fileListPdf[0].file;
+    }
+
+    if (typeof candidate === 'string' && candidate.length > 0) {
+      repeatedImageUrl = candidate;
+    } else if (candidate instanceof Blob) {
+      try {
+        repeatedImageUrl = await readFileAsDataURL(candidate);
+      } catch (err) {
+        console.error('Failed to read current image as Base64:', err);
+      }
     }
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const xlinkNS = 'http://www.w3.org/1999/xlink';
+  const dpi = 96;
   const svgWidth = 794;
   const svgHeight = 1123;
-  const cardW = 326.4; // 3.4in at 96 DPI
-  const cardH = 211.2; // 2.2in at 96 DPI
+
+  // Unrotated card dimensions (3.4in x 2.2in at 96 DPI)
+  const cardW = 326.4;
+  const cardH = 211.2;
+
+  // After 90-degree rotation, visual width is cardH (211.2px) and visual height is cardW (326.4px)
   const rotatedW = cardH;
   const rotatedH = cardW;
-  const topY = 48; // 0.5in at 96 DPI
-  const gapX = (svgWidth - 3 * rotatedW) / 4;
+
+  // Top margin: 0.5in (48px at 96 DPI)
+  const topY = 0.5 * dpi;
+
+  // Equal horizontal spacing across 4 gaps (left, 2 middle gaps, right)
+  const totalCardsWidth = 3 * rotatedW;
+  const gapX = (svgWidth - totalCardsWidth) / 4;
 
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('width', svgWidth);
@@ -4885,6 +4936,7 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
 
   const defs = document.createElementNS(svgNS, 'defs');
 
+  // Reusable placeholder slot definition
   const slotTemplate = document.createElementNS(svgNS, 'rect');
   slotTemplate.setAttribute('id', 'idcard-slot-placeholder');
   slotTemplate.setAttribute('width', cardW);
@@ -4894,11 +4946,12 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   slotTemplate.setAttribute('stroke-dasharray', '6 4');
   defs.appendChild(slotTemplate);
 
-  if (imageUrl) {
+  // Reusable current image definition
+  if (repeatedImageUrl) {
     const imageDef = document.createElementNS(svgNS, 'image');
     imageDef.setAttribute('id', 'idcard-current-image');
-    imageDef.setAttribute('href', imageUrl);
-    imageDef.setAttributeNS(xlinkNS, 'href', imageUrl);
+    imageDef.setAttribute('href', repeatedImageUrl);
+    imageDef.setAttributeNS(xlinkNS, 'href', repeatedImageUrl);
     imageDef.setAttribute('width', cardW);
     imageDef.setAttribute('height', cardH);
     imageDef.setAttribute('preserveAspectRatio', 'none');
@@ -4907,34 +4960,45 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
 
   svg.appendChild(defs);
 
+  // Optional A4 page outline for visual check
   const pageBg = document.createElementNS(svgNS, 'rect');
+  pageBg.setAttribute('x', '0');
+  pageBg.setAttribute('y', '0');
   pageBg.setAttribute('width', svgWidth);
   pageBg.setAttribute('height', svgHeight);
   pageBg.setAttribute('fill', '#ffffff');
   svg.appendChild(pageBg);
 
-  const targetHref = imageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
-
   for (let i = 0; i < 3; i++) {
-    const cx = gapX + i * (rotatedW + gapX) + rotatedW / 2;
-    const cy = topY + rotatedH / 2;
+    const x = gapX + i * (rotatedW + gapX);
+    const y = topY;
+
+    const cx = x + rotatedW / 2;
+    const cy = y + rotatedH / 2;
+
+    const imgX = cx - cardW / 2;
+    const imgY = cy - cardH / 2;
 
     const group = document.createElementNS(svgNS, 'g');
-    group.setAttribute(
-      'transform',
-      `translate(${cx}, ${cy}) rotate(90) translate(${-cardW / 2}, ${-cardH / 2})`
-    );
+    group.setAttribute('transform', `rotate(90 ${cx} ${cy})`);
 
     const useEl = document.createElementNS(svgNS, 'use');
+    const targetHref =
+      i < maxCount && repeatedImageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
+
     useEl.setAttribute('href', targetHref);
     useEl.setAttributeNS(xlinkNS, 'href', targetHref);
+    useEl.setAttribute('x', imgX);
+    useEl.setAttribute('y', imgY);
+    useEl.setAttribute('width', cardW);
+    useEl.setAttribute('height', cardH);
     group.appendChild(useEl);
+
     svg.appendChild(group);
   }
 
   container.appendChild(svg);
 });
-
 
     document.querySelector('#embedsvgimages').addEventListener("click", async function () {
       const images = document.querySelectorAll("svg image");
