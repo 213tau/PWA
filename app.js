@@ -2825,110 +2825,122 @@ images.forEach(function (e, index) {
       })
     })
 
-    document.getElementById('generatePdf').addEventListener('click', async () => {
-      const fileList = [];
+    document.getElementById('generatePdf').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
 
-      let domImages = document.querySelectorAll('.selected');
+  try {
+    if (typeof images === 'undefined' || !Array.isArray(images) || images.length === 0) {
+      throw new Error('No images found in images array.');
+    }
 
-      domImages.forEach(function (e) {
-        e.classList.remove('selected');
-        e.style.outline = '';
-      })
+    const fileList = images
+      .map((imageObj) => imageObj?.img)
+      .filter((imgElement) => Boolean(imgElement));
 
+    if (fileList.length === 0) {
+      throw new Error('No valid image elements found in images array.');
+    }
 
-      if (domImages.length === 0) {
-        domImages = document.querySelectorAll('img');
-      }
+    const pdfDoc = await PDFLib.PDFDocument.create();
 
-      domImages.forEach(img => {
-        if (img.src) {
-          fileList.push({ type: 'imageElement', element: img });
+    const toPngDataUrl = (imgElement) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = imgElement.naturalWidth || imgElement.width;
+      canvas.height = imgElement.naturalHeight || imgElement.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(imgElement, 0, 0);
+      return canvas.toDataURL('image/png');
+    };
+
+    const embedImgElement = async (imgElement) => {
+      const src = imgElement.currentSrc || imgElement.src;
+      if (!src) throw new Error('Image element has no src.');
+
+      let dataUrl = src;
+      let mimeType = '';
+
+      if (src.startsWith('data:image/')) {
+        mimeType = src.slice(5, src.indexOf(';'));
+      } else {
+        const response = await fetch(src, { mode: 'cors' });
+        if (!response.ok) {
+          throw new Error(`Failed to fetch image (${response.status})`);
         }
-      });
-
-      // If no <img> in DOM, fallback to images[] array
-      if (fileList.length === 0 && typeof images !== 'undefined' && images.length > 0) {
-        images.forEach(imageObj => {
-          fileList.push({ type: 'imageElement', element: imageObj.img });
+        const blob = await response.blob();
+        mimeType = blob.type;
+        dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Failed to read image blob.'));
+          reader.readAsDataURL(blob);
         });
       }
 
-      const pdfDoc = await PDFLib.PDFDocument.create();
-
-      const processImageElement = async (imgElement) => {
-        try {
-          const imgData = imgElement.src;
-
-          let image;
-          if (imgData.startsWith('data:image/png')) {
-            image = await pdfDoc.embedPng(imgData);
-          } else if (imgData.startsWith('data:image/jpeg') || imgData.startsWith('data:image/jpg')) {
-            image = await pdfDoc.embedJpg(imgData);
-          } else {
-            const blob = await fetch(imgData).then(r => r.blob());
-            const dataUrl = await new Promise((resolve) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result);
-              reader.readAsDataURL(blob);
-            });
-
-            if (blob.type === 'image/png') {
-              image = await pdfDoc.embedPng(dataUrl);
-            } else if (blob.type === 'image/jpeg') {
-              image = await pdfDoc.embedJpg(dataUrl);
-            } else {
-              throw new Error('Unsupported image type');
-            }
-          }
-
-          const { width, height } = image.scale(2);
-          const page = pdfDoc.addPage([width, height]);
-          page.drawImage(image, { x: 0, y: 0, width, height });
-        } catch (err) {
-          console.error("Failed to embed image:", err);
-        }
-      };
-
-      // Process all collected image elements
-      for (const fileObj of fileList) {
-        if (fileObj.type === 'imageElement') {
-          await processImageElement(fileObj.element);
-        }
+      if (mimeType === 'image/png') {
+        return pdfDoc.embedPng(dataUrl);
+      }
+      if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
+        return pdfDoc.embedJpg(dataUrl);
       }
 
-      const pdfBytes = await pdfDoc.save();
+      const fallbackPng = toPngDataUrl(imgElement);
+      return pdfDoc.embedPng(fallbackPng);
+    };
 
-      const pdfName = document.querySelector("#output").innerText.trim();
+    let embeddedCount = 0;
+    for (const imgElement of fileList) {
+      try {
+        const image = await embedImgElement(imgElement);
+        const { width, height } = image.scale(1);
+        const page = pdfDoc.addPage([width, height]);
+        page.drawImage(image, { x: 0, y: 0, width, height });
+        embeddedCount += 1;
+      } catch (err) {
+        console.error('Failed to embed image:', imgElement.src, err);
+      }
+    }
 
-      const createFileName = () => {
-        const today = new Date();
-        const pad = (n) => n.toString().padStart(2, '0');
-        const day = pad(today.getDate());
-        const month = pad(today.getMonth() + 1);
-        const year = today.getFullYear();
-        const hours = pad(today.getHours());
-        const minutes = pad(today.getMinutes());
-        const seconds = pad(today.getSeconds());
-        return `PDF ${day}-${month}-${year} ${hours}-${minutes}-${seconds}.pdf`;
-      };
+    if (embeddedCount === 0) {
+      throw new Error('All images failed to embed.');
+    }
 
-      const fileName = pdfName
-        ? (pdfName.endsWith('.pdf') ? pdfName : `${pdfName}.pdf`)
-        : createFileName();
+    const pdfBytes = await pdfDoc.save();
+    const rawName = document.querySelector('#output')?.innerText.trim() || '';
+    const sanitizedName = rawName.replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim();
 
-      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const createFileName = () => {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `PDF ${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()} `
+        + `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}.pdf`;
+    };
 
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = fileName;
-      link.click();
+    const fileName = sanitizedName
+      ? (sanitizedName.toLowerCase().endsWith('.pdf') ? sanitizedName : `${sanitizedName}.pdf`)
+      : createFileName();
 
-      // Create and download the PDF
-      const blobUrl = URL.createObjectURL(blob);
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const blobUrl = URL.createObjectURL(blob);
 
-      // 1. Open in a new tab
-      //window.open(blobUrl, '_blank');
-    });
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    // Optional: open in new tab using the same blobUrl
+    // window.open(blobUrl, '_blank', 'noopener');
+
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  } catch (err) {
+    console.error('PDF generation failed:', err);
+    alert(err.message || 'Could not generate PDF.');
+  } finally {
+    button.disabled = false;
+  }
+});
 
 
     document.querySelector('#resizetoA4').addEventListener("click", function () {
