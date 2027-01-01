@@ -4832,40 +4832,36 @@ images.forEach(function (e, index) {
     reader.readAsDataURL(file);
   });
 }
-
-function resolveImageSource(imgValue) {
-  if (!imgValue) return null;
-  if (typeof imgValue === 'string') return imgValue;
-  if (imgValue instanceof Blob) return imgValue;
-  if (typeof HTMLImageElement !== 'undefined' && imgValue instanceof HTMLImageElement) {
-    return imgValue.currentSrc || imgValue.src || null;
-  }
-  if (typeof imgValue === 'object') {
-    return (
-      imgValue.img ??
-      imgValue.file ??
-      imgValue.blob ??
-      imgValue.dataUrl ??
-      imgValue.src ??
-      imgValue.url ??
-      null
-    );
-  }
-  return null;
-}
 document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
 
   const raw = images?.[currentImageIndex];
-  let imageUrl =
-    typeof raw === 'string'
-      ? raw
-      : raw?.dataUrl || raw?.src || raw?.url || raw?.img || null;
+  let imageUrl = null;
 
-  const blob = raw instanceof Blob ? raw : raw?.file || raw?.blob || null;
-  if (!imageUrl && blob) {
-    imageUrl = await readFileAsDataURL(blob);
+  if (typeof raw === 'string') {
+    imageUrl = raw;
+  } else if (raw instanceof HTMLImageElement) {
+    imageUrl = raw.currentSrc || raw.src || null;
+    if (imageUrl && raw.complete && raw.naturalWidth > 0) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = raw.naturalWidth;
+        canvas.height = raw.naturalHeight;
+        canvas.getContext('2d').drawImage(raw, 0, 0);
+        imageUrl = canvas.toDataURL('image/png');
+      } catch {
+        // Keep raw.currentSrc / raw.src if canvas export is tainted by CORS
+      }
+    }
+  } else if (raw instanceof Blob) {
+    imageUrl = await readFileAsDataURL(raw);
+  } else if (raw && typeof raw === 'object') {
+    imageUrl = raw.dataUrl || raw.src || raw.url || raw.img || null;
+    const blob = raw.file || raw.blob || null;
+    if (!imageUrl && blob) {
+      imageUrl = await readFileAsDataURL(blob);
+    }
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
