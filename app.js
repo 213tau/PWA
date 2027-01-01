@@ -4853,70 +4853,31 @@ function resolveImageSource(imgValue) {
   }
   return null;
 }
-
 document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
 
-  const cardCount = 3;
-  let repeatedImageUrl = null;
+  const raw = images?.[currentImageIndex];
+  let imageUrl =
+    typeof raw === 'string'
+      ? raw
+      : raw?.dataUrl || raw?.src || raw?.url || raw?.img || null;
 
-  const sourceList =
-    Array.isArray(window.images) && window.images.length > 0
-      ? window.images
-      : typeof images !== 'undefined' && Array.isArray(images) && images.length > 0
-        ? images
-        : null;
-
-  const activeIndex =
-    typeof currentImageIndex === 'number' &&
-    sourceList &&
-    currentImageIndex >= 0 &&
-    currentImageIndex < sourceList.length
-      ? currentImageIndex
-      : sourceList
-        ? sourceList.length - 1
-        : -1;
-
-  let candidate = activeIndex >= 0 ? resolveImageSource(sourceList[activeIndex]) : null;
-
-  if (!candidate && sourceList) {
-    for (let i = sourceList.length - 1; i >= 0; i--) {
-      candidate = resolveImageSource(sourceList[i]);
-      if (candidate) break;
-    }
-  }
-
-  if (!candidate && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
-    candidate = fileListPdf[0].file;
-  }
-
-  if (typeof candidate === 'string' && candidate.length > 0) {
-    repeatedImageUrl = candidate;
-  } else if (candidate instanceof Blob) {
-    try {
-      repeatedImageUrl = await readFileAsDataURL(candidate);
-    } catch (err) {
-      console.error('Failed to read current image as Base64:', err);
-    }
+  const blob = raw instanceof Blob ? raw : raw?.file || raw?.blob || null;
+  if (!imageUrl && blob) {
+    imageUrl = await readFileAsDataURL(blob);
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const xlinkNS = 'http://www.w3.org/1999/xlink';
-  const dpi = 96;
   const svgWidth = 794;
   const svgHeight = 1123;
-
-  // Unrotated card dimensions (3.4in x 2.2in at 96 DPI)
-  const cardW = 326.4;
-  const cardH = 211.2;
-
-  // After 90-degree rotation, visual width is cardH and visual height is cardW
+  const cardW = 326.4; // 3.4in at 96 DPI
+  const cardH = 211.2; // 2.2in at 96 DPI
   const rotatedW = cardH;
   const rotatedH = cardW;
-
-  const topY = 0.5 * dpi;
-  const gapX = (svgWidth - cardCount * rotatedW) / (cardCount + 1);
+  const topY = 48; // 0.5in at 96 DPI
+  const gapX = (svgWidth - 3 * rotatedW) / 4;
 
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('width', svgWidth);
@@ -4937,11 +4898,11 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   slotTemplate.setAttribute('stroke-dasharray', '6 4');
   defs.appendChild(slotTemplate);
 
-  if (repeatedImageUrl) {
+  if (imageUrl) {
     const imageDef = document.createElementNS(svgNS, 'image');
     imageDef.setAttribute('id', 'idcard-current-image');
-    imageDef.setAttribute('href', repeatedImageUrl);
-    imageDef.setAttributeNS(xlinkNS, 'href', repeatedImageUrl);
+    imageDef.setAttribute('href', imageUrl);
+    imageDef.setAttributeNS(xlinkNS, 'href', imageUrl);
     imageDef.setAttribute('width', cardW);
     imageDef.setAttribute('height', cardH);
     imageDef.setAttribute('preserveAspectRatio', 'none');
@@ -4951,20 +4912,16 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   svg.appendChild(defs);
 
   const pageBg = document.createElementNS(svgNS, 'rect');
-  pageBg.setAttribute('x', '0');
-  pageBg.setAttribute('y', '0');
   pageBg.setAttribute('width', svgWidth);
   pageBg.setAttribute('height', svgHeight);
   pageBg.setAttribute('fill', '#ffffff');
   svg.appendChild(pageBg);
 
-  const targetHref = repeatedImageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
+  const targetHref = imageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
 
-  for (let i = 0; i < cardCount; i++) {
-    const x = gapX + i * (rotatedW + gapX);
-    const y = topY;
-    const cx = x + rotatedW / 2;
-    const cy = y + rotatedH / 2;
+  for (let i = 0; i < 3; i++) {
+    const cx = gapX + i * (rotatedW + gapX) + rotatedW / 2;
+    const cy = topY + rotatedH / 2;
 
     const group = document.createElementNS(svgNS, 'g');
     group.setAttribute(
@@ -4976,7 +4933,6 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
     useEl.setAttribute('href', targetHref);
     useEl.setAttributeNS(xlinkNS, 'href', targetHref);
     group.appendChild(useEl);
-
     svg.appendChild(group);
   }
 
