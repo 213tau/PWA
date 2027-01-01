@@ -9516,8 +9516,8 @@ async function createImageCard(item, currentIndex) {
 }
 
 function stylePreviewElement(el) {
-  el.style.maxWidth = '150px';
-  el.style.maxHeight = '120px';
+  el.style.maxWidth = '250px';
+  el.style.maxHeight = '300px';
   el.style.objectFit = 'contain';
   el.style.display = 'block';
   el.style.margin = '0 auto';
