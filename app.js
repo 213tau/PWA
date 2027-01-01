@@ -2099,12 +2099,6 @@ document.querySelector('#copyPdf').addEventListener("click", async function () {
     }, "image/png");
 });
 
-    document.querySelector('#print').addEventListener("click", function () {
-      zoomLevel = 1;
-      document.body.style.zoom = zoomLevel;
-      window.print();
-    });
-
     document.querySelector("#oneidcard").addEventListener("click", function () {
       document.querySelectorAll("img").forEach(function (e) {
         e.style.width = "3.4in";
@@ -2941,14 +2935,6 @@ images.forEach(function (e, index) {
     button.disabled = false;
   }
 });
-
-
-    document.querySelector('#resizetoA4').addEventListener("click", function () {
-      document.querySelectorAll("img").forEach(function (e) {
-        e.style.width = "210mm";
-        e.style.height = "290mm";
-      })
-    })
 
     const select = document.getElementById('imageSelector');
 
@@ -4115,8 +4101,6 @@ images.forEach(function (e, index) {
       link.href = URL.createObjectURL(blob);
       link.download = 'first_pages_only.pdf';
       link.click();
-
-      generatefidaPDF();
     });
     
     document.getElementById('BookletPDF').addEventListener('click', async () => {
@@ -4375,55 +4359,6 @@ images.forEach(function (e, index) {
       // Step 4: Apply final image
       const finalImage = new ImageData(blurredData, width, height);
       ctx.putImageData(finalImage, 0, 0);
-    }
-
-
-    async function generatefidaPDF() {
-      const { jsPDF } = window.jspdf;
-      const today = new Date();
-      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const formattedDate = `${String(today.getDate()).padStart(2, '0')}-${months[today.getMonth()]}-${today.getFullYear()}`;
-
-      const doc = new jsPDF({ orientation: "landscape", format: "a4" });
-
-      // Add date
-      doc.setFont("Helvetica", "normal");
-      doc.setFontSize(25);
-      doc.text(`Date: ${formattedDate}`, 35, 30);
-
-      // Bold and center within right half
-      doc.setFont("Helvetica", "bold");
-      const text = "Fida Hussain";
-      doc.text(text, 65, 70);
-
-      // Show number of pages
-      doc.setFont("Helvetica", "normal");
-      //doc.text("No of printed pages: " + pages, 20, 90);
-      //doc.text("No of printed pages: " + document.querySelectorAll('.pdf-page-count').length, 35, 90);
-      doc.text("No of printed pages: " + fileListPdf.length, 35, 90);
-
-      // Signature line
-      doc.text("Signature: ____________", 35, 150);
-
-      // Add date
-      doc.setFont("Helvetica", "normal");
-      doc.setFontSize(25);
-      doc.text(`Date:        -${months[today.getMonth()]}-${today.getFullYear()}`, 170, 30);
-
-      // Bold and center within right half
-      doc.setFont("Helvetica", "bold");
-      doc.text("Fida Hussain", 220, 70);
-
-      // Show number of pages
-      doc.setFont("Helvetica", "normal");
-      //doc.text("No of printed pages: " + pages, 20, 90);
-      doc.text("No of printed pages: ", 170, 90);
-
-      // Signature line
-      doc.text("Signature: ____________", 170, 150);
-
-      doc.save("fida_hussain " + formattedDate + ".pdf");
     }
 
     function matchHistogram(referenceRegion, shadowRegion) {
@@ -6780,20 +6715,6 @@ function createGaussianKernel(radius) {
       link.click();
     });
 
-
-    document.querySelector('#centercontent').addEventListener("click", function () {
-      const parent = document.querySelector('#array table');
-
-      // Toggle between empty and "0 auto"
-      if (parent.style.margin === "") {
-        parent.style.margin = "0 auto"; // center horizontally    
-      } else {
-        parent.style.margin = ""; // reset to default
-      }
-
-      document.querySelector('#array table').style.borderSpacing = "0px";
-    });
-
     document.querySelector('#togglesvg').addEventListener("click", function () {
       const parent = document.querySelector('#svg-container');
 
@@ -6804,17 +6725,6 @@ function createGaussianKernel(radius) {
         parent.style.display = "none"; // reset to default
       }
     });
-
-    document.querySelector('#displayblock').addEventListener("click", function () {
-      document.querySelectorAll('#array table td').forEach(function (e) {
-        if (e.style.display === "") {
-          e.style.display = "block";
-        } else {
-          e.style.display = "";
-        }
-      });
-    });
-
 
     async function generatePortraitPDF() {
       const { PDFDocument } = PDFLib;
@@ -7595,15 +7505,6 @@ function openGasbill() {
       };
     }
 
-    document.querySelector('#heightresize').addEventListener("click", function () {
-
-      document.querySelectorAll("img").forEach(function (e) {
-        e.style.height = "285mm";
-        e.style.paddingTop = "0.1in";
-      });
-
-    })
-    
 
     function googletranslate() {
       const text = document.querySelector('#output').innerText.trim();
