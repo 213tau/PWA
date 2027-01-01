@@ -4994,7 +4994,7 @@ document.querySelector('#picxgenerate').addEventListener('click', async function
   // 1.5in x 1.9in at 96 DPI
   const cardW = 1.5 * dpi; // 144
   const cardH = 1.9 * dpi; // 182.4
-  const topY = 0.5 * dpi; // 48
+  const topY = 25; // 48
   const gapX = (svgWidth - cardCount * cardW) / (cardCount + 1); // 14.8
 
   const svg = document.createElementNS(svgNS, 'svg');
