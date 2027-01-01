@@ -4832,7 +4832,6 @@ images.forEach(function (e, index) {
     reader.readAsDataURL(file);
   });
 }
-
 document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
@@ -4887,6 +4886,7 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
 
   const defs = document.createElementNS(svgNS, 'defs');
 
+  // Placeholder rect
   const slotTemplate = document.createElementNS(svgNS, 'rect');
   slotTemplate.setAttribute('id', 'idcard-slot-placeholder');
   slotTemplate.setAttribute('width', cardW);
@@ -4896,15 +4896,29 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   slotTemplate.setAttribute('stroke-dasharray', '6 4');
   defs.appendChild(slotTemplate);
 
+  // Pattern + rect definition for the current image
   if (imageUrl) {
-    const imageDef = document.createElementNS(svgNS, 'image');
-    imageDef.setAttribute('id', 'idcard-current-image');
-    imageDef.setAttribute('href', imageUrl);
-    imageDef.setAttributeNS(xlinkNS, 'href', imageUrl);
-    imageDef.setAttribute('width', cardW);
-    imageDef.setAttribute('height', cardH);
-    imageDef.setAttribute('preserveAspectRatio', 'none');
-    defs.appendChild(imageDef);
+    const pattern = document.createElementNS(svgNS, 'pattern');
+    pattern.setAttribute('id', 'idcard-image-pattern');
+    pattern.setAttribute('patternUnits', 'objectBoundingBox');
+    pattern.setAttribute('width', '1');
+    pattern.setAttribute('height', '1');
+
+    const patternImg = document.createElementNS(svgNS, 'image');
+    patternImg.setAttribute('href', imageUrl);
+    patternImg.setAttributeNS(xlinkNS, 'href', imageUrl);
+    patternImg.setAttribute('width', cardW);
+    patternImg.setAttribute('height', cardH);
+    patternImg.setAttribute('preserveAspectRatio', 'none');
+    pattern.appendChild(patternImg);
+    defs.appendChild(pattern);
+
+    const cardRect = document.createElementNS(svgNS, 'rect');
+    cardRect.setAttribute('id', 'idcard-current-image');
+    cardRect.setAttribute('width', cardW);
+    cardRect.setAttribute('height', cardH);
+    cardRect.setAttribute('fill', 'url(#idcard-image-pattern)');
+    defs.appendChild(cardRect);
   }
 
   svg.appendChild(defs);
