@@ -4833,75 +4833,54 @@ images.forEach(function (e, index) {
   });
 }
 
-function resolveImageSource(imgValue) {
-  if (!imgValue) return null;
-  if (typeof imgValue === 'string') return imgValue;
-  if (imgValue instanceof Blob) return imgValue;
-  if (typeof HTMLImageElement !== 'undefined' && imgValue instanceof HTMLImageElement) {
-    return imgValue.currentSrc || imgValue.src || null;
-  }
-  if (typeof imgValue === 'object') {
-    return (
-      imgValue.img ??
-      imgValue.file ??
-      imgValue.blob ??
-      imgValue.dataUrl ??
-      imgValue.src ??
-      imgValue.url ??
-      null
-    );
-  }
-  return null;
-}
-
 document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
 
-  const numCards = parseInt(prompt('How many ID cards should get the image? (1–3)'), 10);
-  const maxCount = Number.isNaN(numCards) ? 0 : Math.max(0, Math.min(3, numCards));
+  const sourceList =
+    Array.isArray(window.images) && window.images.length > 0
+      ? window.images
+      : (typeof images !== 'undefined' && Array.isArray(images) && images.length > 0)
+        ? images
+        : null;
+
+  const activeIndex =
+    typeof currentImageIndex === 'number' &&
+    sourceList &&
+    currentImageIndex >= 0 &&
+    currentImageIndex < sourceList.length
+      ? currentImageIndex
+      : sourceList
+        ? sourceList.length - 1
+        : -1;
+
+  let candidate = activeIndex >= 0 ? sourceList[activeIndex]?.img : null;
+
+  if (!candidate && sourceList) {
+    for (let i = sourceList.length - 1; i >= 0; i--) {
+      if (sourceList[i]?.img) {
+        candidate = sourceList[i].img;
+        break;
+      }
+    }
+  }
+
+  if (!candidate && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
+    candidate = fileListPdf[0].file;
+  }
+
+  if (candidate && typeof candidate === 'object' && 'file' in candidate) {
+    candidate = candidate.file;
+  }
 
   let repeatedImageUrl = null;
-
-  if (maxCount > 0) {
-    const sourceList =
-      Array.isArray(window.images) && window.images.length > 0
-        ? window.images
-        : (typeof images !== 'undefined' && Array.isArray(images) && images.length > 0)
-          ? images
-          : null;
-
-    const activeIndex =
-      typeof currentImageIndex === 'number' &&
-      sourceList &&
-      currentImageIndex >= 0 &&
-      currentImageIndex < sourceList.length
-        ? currentImageIndex
-        : sourceList
-          ? sourceList.length - 1
-          : -1;
-
-    let candidate = activeIndex >= 0 ? resolveImageSource(sourceList[activeIndex]) : null;
-
-    if (!candidate && sourceList) {
-      for (let i = sourceList.length - 1; i >= 0; i--) {
-        candidate = resolveImageSource(sourceList[i]);
-        if (candidate) break;
-      }
-    }
-
-    if (!candidate && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
-      candidate = fileListPdf[0].file;
-    }
-
-    if (typeof candidate === 'string' && candidate.length > 0) {
-      repeatedImageUrl = candidate;
-    } else if (candidate instanceof Blob) {
-      try {
-        repeatedImageUrl = await readFileAsDataURL(candidate);
-      } catch (err) {
-        console.error('Failed to read current image as Base64:', err);
-      }
+  if (typeof candidate === 'string' && candidate.length > 0) {
+    repeatedImageUrl = candidate;
+  } else if (candidate instanceof Blob) {
+    try {
+      repeatedImageUrl = await readFileAsDataURL(candidate);
+    } catch (err) {
+      console.error('Failed to read current image as Base64:', err);
     }
   }
 
@@ -4983,8 +4962,7 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
     group.setAttribute('transform', `rotate(90 ${cx} ${cy})`);
 
     const useEl = document.createElementNS(svgNS, 'use');
-    const targetHref =
-      i < maxCount && repeatedImageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
+    const targetHref = repeatedImageUrl ? '#idcard-current-image' : '#idcard-slot-placeholder';
 
     useEl.setAttribute('href', targetHref);
     useEl.setAttributeNS(xlinkNS, 'href', targetHref);
