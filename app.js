@@ -4833,6 +4833,40 @@ images.forEach(function (e, index) {
   });
 }
 
+function resolveImageSource(imgValue) {
+  if (!imgValue) return null;
+  if (typeof imgValue === 'string') return imgValue;
+  if (imgValue instanceof Blob) return imgValue;
+  if (typeof HTMLImageElement !== 'undefined' && imgValue instanceof HTMLImageElement) {
+    return imgValue.currentSrc || imgValue.src || null;
+  }
+  if (typeof imgValue === 'object') {
+    return imgValue.file ?? imgValue.blob ?? imgValue.dataUrl ?? imgValue.src ?? imgValue.url ?? null;
+  }
+  return null;
+}
+
+function pickCurrentImageCandidate(sourceList) {
+  if (!Array.isArray(sourceList) || sourceList.length === 0) return null;
+
+  const activeIndex =
+    typeof currentImageIndex === 'number' &&
+    currentImageIndex >= 0 &&
+    currentImageIndex < sourceList.length
+      ? currentImageIndex
+      : sourceList.length - 1;
+
+  const currentResolved = resolveImageSource(sourceList[activeIndex]?.img);
+  if (currentResolved) return currentResolved;
+
+  for (let i = sourceList.length - 1; i >= 0; i--) {
+    const resolved = resolveImageSource(sourceList[i]?.img);
+    if (resolved) return resolved;
+  }
+
+  return null;
+}
+
 document.querySelector('#idcardsgenerate').addEventListener('click', async function () {
   const container = document.querySelector('#array');
   container.innerHTML = '';
@@ -4840,8 +4874,7 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   const numCards = parseInt(prompt('How many ID cards should get the image? (1–3)'), 10);
   const maxCount = Number.isNaN(numCards) ? 0 : Math.max(0, Math.min(3, numCards));
 
-  // Resolve up to maxCount images from `images[i].img`
-  const cardImages = Array(3).fill(null);
+  let repeatedImageUrl = null;
 
   if (maxCount > 0) {
     const sourceList =
@@ -4851,37 +4884,21 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
           ? images
           : null;
 
-    const readPromises = [];
-    for (let i = 0; i < maxCount; i++) {
-      const entry = sourceList ? sourceList[i]?.img : null;
-      const candidate = entry?.file ?? entry;
+    let candidate = pickCurrentImageCandidate(sourceList);
 
-      if (typeof candidate === 'string' && candidate.length > 0) {
-        cardImages[i] = candidate;
-      } else if (candidate instanceof Blob) {
-        readPromises.push(
-          readFileAsDataURL(candidate)
-            .then((url) => {
-              cardImages[i] = url;
-            })
-            .catch((err) => {
-              console.error(`Failed to read images[${i}].img as Base64:`, err);
-            })
-        );
-      } else if (i === 0 && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
-        readPromises.push(
-          readFileAsDataURL(fileListPdf[0].file)
-            .then((url) => {
-              cardImages[0] = url;
-            })
-            .catch((err) => {
-              console.error('Failed to read fallback fileListPdf[0] as Base64:', err);
-            })
-        );
-      }
+    if (!candidate && typeof fileListPdf !== 'undefined' && fileListPdf[0]?.file) {
+      candidate = fileListPdf[0].file;
     }
 
-    await Promise.all(readPromises);
+    if (typeof candidate === 'string' && candidate.length > 0) {
+      repeatedImageUrl = candidate;
+    } else if (candidate instanceof Blob) {
+      try {
+        repeatedImageUrl = await readFileAsDataURL(candidate);
+      } catch (err) {
+        console.error('Failed to read current image as Base64:', err);
+      }
+    }
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -4913,7 +4930,6 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   svg.style.margin = '0 auto';
   svg.style.pageBreakAfter = 'always';
 
-  // Reusable placeholder slot definition
   const defs = document.createElementNS(svgNS, 'defs');
   const slotTemplate = document.createElementNS(svgNS, 'rect');
   slotTemplate.setAttribute('id', 'idcard-slot-placeholder');
@@ -4925,7 +4941,6 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   defs.appendChild(slotTemplate);
   svg.appendChild(defs);
 
-  // Optional A4 page outline for visual check
   const pageBg = document.createElementNS(svgNS, 'rect');
   pageBg.setAttribute('x', '0');
   pageBg.setAttribute('y', '0');
@@ -4947,12 +4962,10 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
     const group = document.createElementNS(svgNS, 'g');
     group.setAttribute('transform', `rotate(90 ${cx} ${cy})`);
 
-    const imgUrl = i < maxCount ? cardImages[i] : null;
-
-    if (imgUrl) {
+    if (repeatedImageUrl) {
       const imageEl = document.createElementNS(svgNS, 'image');
-      imageEl.setAttribute('href', imgUrl);
-      imageEl.setAttributeNS(xlinkNS, 'href', imgUrl);
+      imageEl.setAttribute('href', repeatedImageUrl);
+      imageEl.setAttributeNS(xlinkNS, 'href', repeatedImageUrl);
       imageEl.setAttribute('x', imgX);
       imageEl.setAttribute('y', imgY);
       imageEl.setAttribute('width', cardW);
