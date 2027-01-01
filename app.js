@@ -4885,6 +4885,8 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
+  const xlinkNS = 'http://www.w3.org/1999/xlink';
+  const dpi = 96;
   const svgWidth = 794;
   const svgHeight = 1123;
 
@@ -4892,16 +4894,16 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   const cardW = 326.4;
   const cardH = 211.2;
 
-  // After 90-degree rotation, visual height is cardW (326.4px) and visual width is cardH (211.2px)
+  // After 90-degree rotation, visual width is cardH (211.2px) and visual height is cardW (326.4px)
   const rotatedW = cardH;
   const rotatedH = cardW;
 
-  // Equal vertical spacing across 4 gaps (top, 2 middle gaps, bottom)
-  const totalCardsHeight = 3 * rotatedH;
-  const gapY = (svgHeight - totalCardsHeight) / 4;
+  // Top margin: 0.5in (48px at 96 DPI)
+  const topY = 0.5 * dpi;
 
-  // Horizontally centered rotated card
-  const x = (svgWidth - rotatedW) / 2;
+  // Equal horizontal spacing across 4 gaps (left, 2 middle gaps, right)
+  const totalCardsWidth = 3 * rotatedW;
+  const gapX = (svgWidth - totalCardsWidth) / 4;
 
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('width', svgWidth);
@@ -4910,6 +4912,18 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   svg.style.display = 'block';
   svg.style.margin = '0 auto';
   svg.style.pageBreakAfter = 'always';
+
+  // Reusable placeholder slot definition
+  const defs = document.createElementNS(svgNS, 'defs');
+  const slotTemplate = document.createElementNS(svgNS, 'rect');
+  slotTemplate.setAttribute('id', 'idcard-slot-placeholder');
+  slotTemplate.setAttribute('width', cardW);
+  slotTemplate.setAttribute('height', cardH);
+  slotTemplate.setAttribute('fill', 'none');
+  slotTemplate.setAttribute('stroke', '#cccccc');
+  slotTemplate.setAttribute('stroke-dasharray', '6 4');
+  defs.appendChild(slotTemplate);
+  svg.appendChild(defs);
 
   // Optional A4 page outline for visual check
   const pageBg = document.createElementNS(svgNS, 'rect');
@@ -4921,7 +4935,8 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
   svg.appendChild(pageBg);
 
   for (let i = 0; i < 3; i++) {
-    const y = gapY + i * (rotatedH + gapY);
+    const x = gapX + i * (rotatedW + gapX);
+    const y = topY;
 
     const cx = x + rotatedW / 2;
     const cy = y + rotatedH / 2;
@@ -4937,7 +4952,7 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
     if (imgUrl) {
       const imageEl = document.createElementNS(svgNS, 'image');
       imageEl.setAttribute('href', imgUrl);
-      imageEl.setAttributeNS('http://www.w3.org/1999/xlink', 'href', imgUrl);
+      imageEl.setAttributeNS(xlinkNS, 'href', imgUrl);
       imageEl.setAttribute('x', imgX);
       imageEl.setAttribute('y', imgY);
       imageEl.setAttribute('width', cardW);
@@ -4945,15 +4960,12 @@ document.querySelector('#idcardsgenerate').addEventListener('click', async funct
       imageEl.setAttribute('preserveAspectRatio', 'none');
       group.appendChild(imageEl);
     } else {
-      const slot = document.createElementNS(svgNS, 'rect');
-      slot.setAttribute('x', imgX);
-      slot.setAttribute('y', imgY);
-      slot.setAttribute('width', cardW);
-      slot.setAttribute('height', cardH);
-      slot.setAttribute('fill', 'none');
-      slot.setAttribute('stroke', '#cccccc');
-      slot.setAttribute('stroke-dasharray', '6 4');
-      group.appendChild(slot);
+      const useEl = document.createElementNS(svgNS, 'use');
+      useEl.setAttribute('href', '#idcard-slot-placeholder');
+      useEl.setAttributeNS(xlinkNS, 'href', '#idcard-slot-placeholder');
+      useEl.setAttribute('x', imgX);
+      useEl.setAttribute('y', imgY);
+      group.appendChild(useEl);
     }
 
     svg.appendChild(group);
